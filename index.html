@@ -7,7 +7,7 @@
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}button,select,input[type=text]{font:600 14px system-ui;padding:9px 12px;border-radius:10px;border:1px solid #d8cbbb;background:#fff}button{cursor:pointer;background:#8a5a35;color:#fff;border:0}
 #view{height:62vh;min-height:360px;border-radius:16px;overflow:hidden;background:linear-gradient(#fbf8f3,#e9dfd2);position:relative}
 .drow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 0;border-bottom:1px solid #eee3d6}.drow button{background:#e8dccd;color:#2a2420;padding:6px 10px}
-#status{margin:10px 0;font-weight:600}input[type=file]{font-size:14px}
+#ghstatus.err{color:#b91c1c;font-weight:700}#ghstatus.ok{color:#15803d;font-weight:700}.note{width:100%;font-size:13px}input[type=password],input.t{font:600 14px system-ui;padding:9px 12px;border-radius:10px;border:1px solid #d8cbbb;min-width:230px}a.btn{display:inline-block;background:#25a244;color:#fff;padding:9px 12px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px}details{margin-top:8px}details li{margin:4px 0}#status{margin:10px 0;font-weight:600}input[type=file]{font-size:14px}
 </style></head><body><div class="wrap">
 <h1>من ملف STEP إلى رابط 3D بأبواب تفتح</h1>
 <p class="muted">كل شيء يتم داخل متصفحك. الملف لا يُرفع لأي سيرفر.</p>
@@ -17,11 +17,22 @@
 <button id="reconv">أعد التحويل</button> <label>الستايل <select id="style"><option value="video">أبيض ساتان + ذهبي + LED (مثل الفيديو)</option><option value="woodlight">أبيض مع رفوف خشب فاتح</option><option value="walnut">جوز غامق + خشب فاتح</option></select></label></div><div id="status" class="muted">اختر ملف STEP للبدء.</div></div>
 <div id="panel" hidden>
 <div class="card"><div id="view"></div>
-<div class="row" style="margin-top:10px"><button id="toggleAll">افتح كل الأبواب</button><label><input type="checkbox" id="ghost" checked> إخفاء الجدران</label><span id="picked" class="muted">اضغط على أي جزء لاختياره</span><button id="makeDoor">اجعله باب</button></div></div>
+<div class="row" style="margin-top:10px"><button id="toggleAll">افتح كل الأبواب</button><label><input type="checkbox" id="ghost" checked> إخفاء الجدران</label><label><input type="checkbox" id="hmarks" checked> أظهر مكان المفصلات (أحمر)</label><span id="picked" class="muted">اضغط على أي جزء لاختياره</span><button id="makeDoor">اجعله باب</button></div></div>
 <div class="card"><b>الأبواب (<span id="dcount">0</span>)</b><p class="muted">الأبواب مكتشفة تلقائياً من شكل القطع (لوح طويل رفيع عليه مقبض). راجع اتجاه المفصلة لكل باب وجرّبه.</p><div id="doors"></div></div>
-<div class="card"><div class="row"><b>٢.</b> اسم المشروع: <input type="text" id="title" value=""> <button id="export">تنزيل المشروع (ZIP)</button></div>
-<p class="muted">بعد التنزيل: فك الضغط وارفع الفولدر على GitHub داخل نفس الريبو. الرابط: ‎https://اسمك.github.io/اسم-الريبو/اسم-الفولدر/‎</p></div>
-</div></div>
+<div class="card"><div class="row"><b>٢.</b> اسم المشروع (يظهر للعميل): <input type="text" id="title" value=""> اسم الفولدر بالإنجليزي: <input type="text" id="slug" value="" placeholder="مثال: dressing-room-1" dir="ltr"></div>
+<hr style="border:0;border-top:1px solid #eee3d6;margin:12px 0">
+<div class="row"><b>٣. النشر على GitHub (تلقائي)</b></div>
+<div class="row" style="margin-top:8px"><input class="t" id="ghrepo" dir="ltr" placeholder="اسمك/اسم-الريبو  مثال: ahmed/room3d"> <input type="password" id="ghtoken" dir="ltr" placeholder="التوكن (سري)" autocomplete="off"> <label class="muted"><input type="checkbox" id="ghsave" checked> احفظه في هذا المتصفح فقط</label> <button id="ghforget" style="background:#e8dccd;color:#2a2420">امسح التوكن</button></div>
+<div class="row" style="margin-top:8px"><button id="publish">انشر واحصل على الرابط</button> <button id="export" style="background:#e8dccd;color:#2a2420">تنزيل ZIP (احتياطي)</button></div>
+<div id="ghstatus" class="muted" style="margin-top:8px"></div>
+<div id="ghlink" class="row" style="margin-top:8px" hidden><input class="t" id="ghurl" dir="ltr" readonly style="min-width:320px"> <button id="ghcopy">نسخ الرابط</button> <a class="btn" id="ghwa" target="_blank" rel="noopener">إرسال واتساب</a> <a class="btn" id="ghopen" style="background:#8a5a35" target="_blank" rel="noopener">فتح</a></div>
+<details><summary><b>إزاي أعمل التوكن (مرة واحدة)</b></summary><ol>
+<li>افتح GitHub ثم صورتك ثم <b>Settings</b> ثم <b>Developer settings</b> ثم <b>Personal access tokens</b> ثم <b>Fine-grained tokens</b> ثم <b>Generate new token</b>.</li>
+<li>الاسم: room3d. المدة: ٩٠ يوم. Repository access: <b>Only select repositories</b> واختر ريبو الأداة فقط.</li>
+<li>Permissions ثم Repository permissions: <b>Contents = Read and write</b> و <b>Pages = Read and write</b> (اختياري لتفعيل Pages تلقائياً).</li>
+<li>اضغط Generate token وانسخه والصقه فوق. يظهر مرة واحدة فقط.</li></ol>
+<p class="muted"><b>تنبيه:</b> التوكن سري مثل كلمة السر. لا ترسله لأي شخص ولا في واتساب. الأداة تحفظه في متصفحك فقط وترسله إلى GitHub فقط. لو شككت فيه احذفه من GitHub فوراً.</p></details>
+</div></div></div>
 <script src="occt-import-js.js"></script>
 <script src="tool.js"></script>
 </body></html>

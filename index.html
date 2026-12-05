@@ -1,72 +1,27 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>غرفة الملابس | عرض ثلاثي الأبعاد</title>
-<script type="module" src="model-viewer.min.js"></script>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>من STEP إلى رابط 3D</title>
 <style>
-:root{--bg:#f4efe8;--ink:#2a2420;--accent:#8a5a35;--card:#fffdf9}
-*{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,"Noto Naskh Arabic",sans-serif;color:var(--ink)}
-.app{height:100dvh;display:flex;flex-direction:column}
-header{padding:14px 18px 8px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-header h1{margin:0;font-size:20px;font-weight:700}
-header span{font-size:13px;color:#7a6c60}
-.stage{position:relative;flex:1;min-height:0;margin:0 10px;border-radius:22px;overflow:hidden;background:linear-gradient(#fbf8f3,#e9dfd2);box-shadow:0 6px 24px rgba(60,40,20,.12)}
-model-viewer{width:100%;height:100%;--poster-color:transparent;background:transparent}
-.hint{position:absolute;top:12px;inset-inline:0;text-align:center;font-size:13px;color:#6d5f53;pointer-events:none;transition:opacity .6s}
-.chips{position:absolute;bottom:14px;inset-inline:14px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-.chip{border:0;background:rgba(255,253,249,.92);backdrop-filter:blur(6px);color:var(--ink);padding:10px 14px;border-radius:999px;font:600 14px inherit;font-family:inherit;box-shadow:0 2px 10px rgba(0,0,0,.12);cursor:pointer}
-.chip.on{background:var(--accent);color:#fff}
-#ar{position:absolute;inset-inline-end:14px;top:44px;background:var(--accent);color:#fff;border:0;border-radius:14px;padding:12px 16px;font:700 15px inherit;font-family:inherit;box-shadow:0 4px 14px rgba(138,90,53,.45);display:flex;align-items:center;gap:8px}
-#ar svg{width:20px;height:20px;fill:#fff}
-.dims{position:absolute;inset-inline-start:14px;top:44px;background:rgba(255,253,249,.92);border-radius:14px;padding:8px 12px;font-size:12.5px;line-height:1.7;box-shadow:0 2px 10px rgba(0,0,0,.1)}
-.dims b{font-size:13px}
-footer{padding:10px 18px calc(12px + env(safe-area-inset-bottom));font-size:12px;color:#8a7c70;text-align:center}
-.prog{position:absolute;inset-inline:0;bottom:0;height:3px;background:var(--accent);transform-origin:right;transform:scaleX(0)}
-.noar{display:none;position:absolute;inset-inline:14px;top:44px}
-</style>
-</head>
-<body>
-<div class="app">
-<header><h1>غرفة الملابس</h1><span>Eng. Ahmed Yahia</span></header>
-<div class="stage">
-<model-viewer id="mv" src="room.glb" alt="نموذج ثلاثي الأبعاد لغرفة الملابس"
- camera-controls touch-action="pan-y" auto-rotate auto-rotate-delay="2500" rotation-per-second="8deg"
- camera-orbit="35deg 58deg 135%" min-camera-orbit="auto 5deg 2.5m" max-camera-orbit="auto 88deg 16m" field-of-view="32deg"
- environment-image="neutral" exposure="1.05" shadow-intensity="1.1" shadow-softness="0.9"
- ios-src="room.usdz" ar ar-modes="scene-viewer webxr quick-look" ar-scale="fixed" ar-placement="floor" interaction-prompt="none">
- <button slot="ar-button" id="ar"><svg viewBox="0 0 24 24"><path d="M12 2 3 6.5v11L12 22l9-4.5v-11L12 2Zm0 2.2 6.4 3.2L12 10.6 5.6 7.4 12 4.2ZM5 9.1l6 3v7.5l-6-3V9.1Zm14 0v7.5l-6 3v-7.5l6-3Z"/></svg>شاهدها في غرفتك</button>
- <div class="prog" slot="progress-bar" id="prog"></div>
-</model-viewer>
-<div class="hint" id="hint">اسحب للتدوير • اقرص للتكبير</div>
-<div class="dims"><b>الأبعاد الحقيقية</b><br>العرض ٤٫٨٣ م<br>العمق ٤٫٣٦ م<br>الارتفاع ٢٫٦٦ م</div>
-<div class="chips">
- <button class="chip on" id="walls">إظهار الجدران</button>
- <button class="chip on" id="rot">دوران تلقائي</button>
- <button class="chip" id="top">منظر علوي</button>
- <button class="chip" id="front">منظر أمامي</button>
-</div>
-</div>
-<footer>النموذج بمقاسه الحقيقي. الألوان تقريبية للعرض. زر "شاهدها في غرفتك" يظهر على الموبايل فقط.</footer>
-</div>
-<script>
-const mv=document.getElementById('mv');
-const wallsBtn=document.getElementById('walls');let hidden=true;
-mv.addEventListener('load',()=>{
- setWalls(true);document.getElementById('hint').style.opacity=1;setTimeout(()=>document.getElementById('hint').style.opacity=0,5000);
-});
-function setWalls(h){
- const m=mv.model.materials.find(x=>x.name==='wall');if(!m)return;
- m.setAlphaMode(h?'BLEND':'OPAQUE');
- m.pbrMetallicRoughness.setBaseColorFactor([.93,.92,.89,h?0.14:1]);
-}
-wallsBtn.onclick=()=>{hidden=!hidden;setWalls(hidden);wallsBtn.classList.toggle('on',hidden);wallsBtn.textContent=hidden?'إظهار الجدران':'إخفاء الجدران'};
-document.getElementById('rot').onclick=e=>{const on=mv.hasAttribute('auto-rotate');on?mv.removeAttribute('auto-rotate'):mv.setAttribute('auto-rotate','');e.target.classList.toggle('on',!on)};
-document.getElementById('top').onclick=()=>{mv.cameraOrbit='0deg 8deg 135%'};
-document.getElementById('front').onclick=()=>{mv.cameraOrbit='0deg 75deg 135%'};
-mv.addEventListener('progress',e=>{document.getElementById('prog').style.transform='scaleX('+e.detail.totalProgress+')'});
-</script>
-</body>
-</html>
+*{box-sizing:border-box}body{margin:0;background:#f4efe8;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#2a2420}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}h1{margin:6px 0 4px;font-size:22px}.muted{color:#7a6c60;font-size:13px}
+.card{background:#fffdf9;border-radius:16px;padding:14px;margin:12px 0;box-shadow:0 4px 18px rgba(60,40,20,.08)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}button,select,input[type=text]{font:600 14px system-ui;padding:9px 12px;border-radius:10px;border:1px solid #d8cbbb;background:#fff}button{cursor:pointer;background:#8a5a35;color:#fff;border:0}
+#view{height:62vh;min-height:360px;border-radius:16px;overflow:hidden;background:linear-gradient(#fbf8f3,#e9dfd2);position:relative}
+.drow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 0;border-bottom:1px solid #eee3d6}.drow button{background:#e8dccd;color:#2a2420;padding:6px 10px}
+#status{margin:10px 0;font-weight:600}input[type=file]{font-size:14px}
+</style></head><body><div class="wrap">
+<h1>من ملف STEP إلى رابط 3D بأبواب تفتح</h1>
+<p class="muted">كل شيء يتم داخل متصفحك. الملف لا يُرفع لأي سيرفر.</p>
+<div class="card"><div class="row"><b>١.</b> <input type="file" id="file" accept=".step,.stp,.STEP,.STP">
+<label>وحدة الملف <select id="unit"><option value="mm">مم (SolidWorks)</option><option value="cm">سم</option><option value="m">متر</option></select></label>
+<label>اتجاه الارتفاع <select id="up"><option value="y">Y (الغالب)</option><option value="z">Z</option></select></label>
+<button id="reconv">أعد التحويل</button> <label>الستايل <select id="style"><option value="video">أبيض ساتان + ذهبي + LED (مثل الفيديو)</option><option value="woodlight">أبيض مع رفوف خشب فاتح</option><option value="walnut">جوز غامق + خشب فاتح</option></select></label></div><div id="status" class="muted">اختر ملف STEP للبدء.</div></div>
+<div id="panel" hidden>
+<div class="card"><div id="view"></div>
+<div class="row" style="margin-top:10px"><button id="toggleAll">افتح كل الأبواب</button><label><input type="checkbox" id="ghost" checked> إخفاء الجدران</label><span id="picked" class="muted">اضغط على أي جزء لاختياره</span><button id="makeDoor">اجعله باب</button></div></div>
+<div class="card"><b>الأبواب (<span id="dcount">0</span>)</b><p class="muted">الأبواب مكتشفة تلقائياً من شكل القطع (لوح طويل رفيع عليه مقبض). راجع اتجاه المفصلة لكل باب وجرّبه.</p><div id="doors"></div></div>
+<div class="card"><div class="row"><b>٢.</b> اسم المشروع: <input type="text" id="title" value=""> <button id="export">تنزيل المشروع (ZIP)</button></div>
+<p class="muted">بعد التنزيل: فك الضغط وارفع الفولدر على GitHub داخل نفس الريبو. الرابط: ‎https://اسمك.github.io/اسم-الريبو/اسم-الفولدر/‎</p></div>
+</div></div>
+<script src="occt-import-js.js"></script>
+<script src="tool.js"></script>
+</body></html>

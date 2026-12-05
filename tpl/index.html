@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>__TITLE__</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#f4efe8;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#2a2420}
+.app{height:100dvh;display:flex;flex-direction:column}header{padding:14px 18px 8px;display:flex;justify-content:space-between;align-items:baseline}header h1{margin:0;font-size:20px}header a{font-size:13px;color:#8a5a35;text-decoration:none;font-weight:700}
+.stage{position:relative;flex:1;min-height:0;margin:0 10px 10px;border-radius:22px;overflow:hidden;background:linear-gradient(#fbf8f3,#e9dfd2);box-shadow:0 6px 24px rgba(60,40,20,.12)}
+#v{position:absolute;inset:0}.load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#7a6c60;background:rgba(244,239,232,.8)}
+.chips{position:absolute;bottom:14px;inset-inline:14px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.chip{border:0;background:rgba(255,253,249,.94);color:#2a2420;padding:10px 14px;border-radius:999px;font:600 14px system-ui;box-shadow:0 2px 10px rgba(0,0,0,.12);cursor:pointer}.chip.on{background:#8a5a35;color:#fff}
+.hint{position:absolute;top:10px;inset-inline:0;text-align:center;font-size:13px;color:#6d5f53;pointer-events:none}
+.pick{position:absolute;top:34px;inset-inline-start:10px;background:rgba(255,253,249,.95);border-radius:16px;padding:10px 12px;box-shadow:0 2px 12px rgba(0,0,0,.14);font-size:13px;max-width:70vw}.pick.h .rows{display:none}.pick b{cursor:pointer;display:block}.row{display:flex;align-items:center;gap:6px;margin-top:8px}.row span{width:46px;font-weight:700}.sw{width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #bbb;padding:0;cursor:pointer}.sw.on{box-shadow:0 0 0 2px #8a5a35}
+</style></head><body><div class="app">
+<header><h1>__TITLE__</h1><a href="ar.html">شاهدها في غرفتك (AR)</a></header>
+<div class="stage"><div id="v"></div><div class="load" id="load">جاري تحميل النموذج…</div><div class="hint">اسحب للتدوير، اقرص للتكبير، واضغط على أي باب لفتحه</div>
+<div class="pick h" id="pick"><b id="ptog">🎨 الألوان</b><div class="rows" id="rows"></div></div><div class="chips"><button class="chip" id="doors">افتح الأبواب</button><button class="chip on" id="walls">إظهار الجدران</button><button class="chip on" id="rot">دوران تلقائي</button><button class="chip" id="top">منظر علوي</button><button class="chip" id="front">منظر أمامي</button></div></div></div>
+<script src="viewer.js"></script>
+<script>
+(async()=>{
+const cfg=await (await fetch('doors.json')).json(); let open=false,ghost=true,rot=true; let api;
+api=StepViewer.mount(document.getElementById('v'),'model.glb',{onload:a=>{document.getElementById('load').style.display='none';a.setDoors(cfg);pickInit(a);if(!cfg.length)document.getElementById('doors').style.display='none';},onerror:()=>{document.getElementById('load').textContent='تعذر تحميل النموذج'}});
+const $=i=>document.getElementById(i);
+const SW=[['أبيض',0xf6f3ec],['أوك',0xd8b88c],['جوز',0x5c3a28],['رمادي',0x8a8d91],['ذهبي',0xcf9f3f],['أسود',0x222222]];
+const GR=[['door','الأبواب'],['body','الهيكل'],['handle','المقابض'],['floor','الأرضية']];
+function pickInit(a){const by={};a.root().traverse(m=>{if(m.isMesh&&m.userData&&m.userData.grp){const g=m.userData.grp;if(!by[g]){by[g]=m.material=m.material.clone();by[g].userData=by[g].userData||{};by[g].userData.map=by[g].map;}else m.material=by[g];}});
+ const rows=$('rows');GR.forEach(([g,n])=>{const mt=by[g];if(!mt)return;const r=document.createElement('div');r.className='row';r.innerHTML='<span>'+n+'</span>';
+  SW.forEach(([sn,c])=>{const b=document.createElement('button');b.className='sw';b.title=sn;b.style.background='#'+c.toString(16).padStart(6,'0');b.onclick=()=>{mt.color.setHex(c);if(g==='floor')mt.map=(c===0xd8b88c||c===0x5c3a28)?mt.userData.map:null;if(g==='floor'&&c===0xd8b88c)mt.color.setHex(0xffffff);if(g==='handle'){mt.metalness=(c===0xcf9f3f||c===0x8a8d91)?1:0.1}mt.needsUpdate=true;[...r.children].forEach(x=>x.classList&&x.classList.remove('on'));b.classList.add('on')};r.appendChild(b)});rows.appendChild(r)});
+ $('ptog').onclick=()=>$('pick').classList.toggle('h');}
+
+$('doors').onclick=()=>{open=!open;api.doorsOpen(open);$('doors').textContent=open?'اقفل الأبواب':'افتح الأبواب';$('doors').classList.toggle('on',open)};
+$('walls').onclick=()=>{ghost=!ghost;api.ghost(ghost);$('walls').textContent=ghost?'إظهار الجدران':'إخفاء الجدران';$('walls').classList.toggle('on',ghost)};
+$('rot').onclick=()=>{rot=!rot;api.rot(rot);$('rot').classList.toggle('on',rot)};
+$('top').onclick=()=>{rot=false;$('rot').classList.remove('on');api.view('top')};
+$('front').onclick=()=>{rot=false;$('rot').classList.remove('on');api.view('front')};
+})();
+</script></body></html>

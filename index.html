@@ -17,7 +17,7 @@
 <button id="reconv">أعد التحويل</button> <label>الستايل <select id="style"><option value="video">أبيض ساتان + ذهبي + LED (مثل الفيديو)</option><option value="woodlight">أبيض مع رفوف خشب فاتح</option><option value="walnut">جوز غامق + خشب فاتح</option></select></label></div><div id="status" class="muted">اختر ملف STEP للبدء.</div></div>
 <div id="panel" hidden>
 <div class="card"><div id="view"></div>
-<div class="row" style="margin-top:10px"><button id="toggleAll">افتح كل الأبواب</button><label><input type="checkbox" id="ghost" checked> إخفاء الجدران</label><label><input type="checkbox" id="rotsw"> دوران تلقائي</label> <label><input type="checkbox" id="hmarks" checked> أظهر مكان المفصلات (أحمر)</label><span id="picked" class="muted">اضغط على أي جزء لاختياره</span><button id="makeDoor">اجعله باب</button> <select id="tagsel"><option value="mattress">مرتبة</option><option value="bed">سرير (إطار/ظهر)</option><option value="pillow">وسادة</option><option value="">بدون وسم</option></select><button id="tagbtn">وسم القطعة</button></div></div>
+<div class="row" style="margin-top:10px"><button id="toggleAll">افتح كل الأبواب</button> <button id="toggleDr">افتح كل الأدراج</button><label><input type="checkbox" id="ghost" checked> إخفاء الجدران</label><label>لون الجدار <input type="color" id="wallcol" value="#eeeae2"></label> <button id="wallreset">الأصلي</button> <label><input type="checkbox" id="rotsw"> دوران تلقائي</label> <label><input type="checkbox" id="hmarks" checked> أظهر مكان المفصلات (أحمر)</label><span id="picked" class="muted">اضغط على أي جزء لاختياره</span><button id="makeDoor">اجعله باب</button> <button id="makeDrawer">اجعله درج</button> <select id="tagsel"><option value="mattress">مرتبة</option><option value="bed">سرير (إطار/ظهر)</option><option value="pillow">وسادة</option><option value="">بدون وسم</option></select><button id="tagbtn">وسم القطعة</button></div></div>
 <div class="card"><b>الخامات (خشب وقشرة، زجاج ومرايا، أقمشة وجلد)</b><p class="muted">اختر خامة لكل مجموعة. الخامات مولّدة بالمتصفح (تقريبية وليست عينات حقيقية). نفس الخامات تظهر في أزرار الألوان داخل الرابط.</p><div id="matui"></div></div>
 <div class="card"><b>الأسرّة والمراتب</b><p class="muted">لو ملف STEP فيه سرير أو مرتبة تُكتشف تلقائياً (حسب الأبعاد)، أو اضغط على القطعة ثم «وسم القطعة». ولو مفيش، أضف سرير بمقاس قياسي:</p>
 <div class="row"><select id="bedsize"><option value="90">سنجل ٩٠×٢٠٠</option><option value="120">١٢٠×٢٠٠</option><option value="140">دبل ١٤٠×٢٠٠</option><option value="160" selected>كوين ١٦٠×٢٠٠</option><option value="180">كينج ١٨٠×٢٠٠</option></select><button id="addbed">أضف سرير</button><button id="detbed" style="background:#e8dccd;color:#2a2420">اكتشف الأسرّة في الملف</button></div>
@@ -37,6 +37,6 @@
 <li>اضغط Generate token وانسخه والصقه فوق. يظهر مرة واحدة فقط.</li></ol>
 <p class="muted"><b>تنبيه:</b> التوكن سري مثل كلمة السر. لا ترسله لأي شخص ولا في واتساب. الأداة تحفظه في متصفحك فقط وترسله إلى GitHub فقط. لو شككت فيه احذفه من GitHub فوراً.</p></details>
 </div></div></div>
-<script src="occt-import-js.js"></script>
-<script src="tool.js"></script>
+<script src="occt-import-js.js?v=v3.3-1425"></script>
+<footer style="text-align:center;font-weight:700;color:#8a5a35;padding:10px">Eng: Ahmed Yahia · v3.3-1425</footer><script src="tool.js?v=v3.3-1425"></script>
 </body></html>

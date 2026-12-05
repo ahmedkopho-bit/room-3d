@@ -12,8 +12,8 @@ footer{text-align:center;padding:2px 0 12px;font-size:13px;font-weight:700;color
 </style></head><body><div id="waHint" style="display:none;position:sticky;top:0;z-index:99;background:#7a3b00;color:#fff;padding:8px 12px;font:14px sans-serif;direction:rtl">افتح الرابط في Chrome أو المتصفح العادي لأفضل أداء. <button id="waCopy" style="margin-inline-start:8px">انسخ الرابط</button></div><script>(function(){if(/WhatsApp|FBAN|FBAV|Instagram|Line\//i.test(navigator.userAgent)){var h=document.getElementById('waHint');h.style.display='block';document.getElementById('waCopy').onclick=function(){var u=location.href;(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).catch(function(){prompt('انسخ الرابط',u)});this.textContent='تم النسخ'}}})();</script><div class="app">
 <header><h1>__TITLE__</h1><a href="ar.html">شاهدها في غرفتك (AR)</a></header>
 <div class="stage"><div id="v"></div><div class="load" id="load">جاري تحميل النموذج…</div><div class="hint">اسحب للتدوير، اقرص للتكبير، واضغط على أي باب لفتحه</div>
-<div class="pick h" id="pick"><b id="ptog">🎨 الألوان</b><div class="rows" id="rows"></div></div><div class="chips"><button class="chip" id="doors">افتح الأبواب</button><button class="chip on" id="walls">إظهار الجدران</button><button class="chip on" id="rot">إيقاف الدوران</button><button class="chip" id="walk">جولة داخل الغرفة</button><button class="chip" id="fwd" style="display:none">⬆ تقدّم</button><button class="chip" id="back" style="display:none">⬇ ارجع</button><button class="chip" id="rec">🎬 سجّل فيديو</button><button class="chip" id="top">منظر علوي</button><button class="chip" id="front">منظر أمامي</button></div></div><footer>Eng: Ahmed Yahia</footer></div>
-<script src="viewer.js"></script>
+<div class="pick h" id="pick"><b id="ptog">🎨 الألوان</b><div class="rows" id="rows"></div></div><div class="chips"><button class="chip" id="doors">افتح الأبواب</button><label class="chip" style="display:inline-flex;gap:6px;align-items:center">لون الجدار <input type="color" id="wallc" value="#eeeae2" style="width:30px;height:22px;border:0;padding:0;background:none"></label><button class="chip" id="drw" style="display:none">افتح الأدراج</button><button class="chip on" id="walls">إظهار الجدران</button><button class="chip on" id="rot">إيقاف الدوران</button><button class="chip" id="walk">جولة داخل الغرفة</button><button class="chip" id="fwd" style="display:none">⬆ تقدّم</button><button class="chip" id="back" style="display:none">⬇ ارجع</button><button class="chip" id="rec">🎬 سجّل فيديو</button><button class="chip" id="top">منظر علوي</button><button class="chip" id="front">منظر أمامي</button></div></div><footer>Eng: Ahmed Yahia · v3.3-1425</footer></div>
+<script src="viewer.js?v=v3.3-1425"></script>
 <script>
 (async()=>{
 const cfg=await (await fetch('doors.json')).json(); let open=false,ghost=true,rot=true; let api;
@@ -22,7 +22,7 @@ const $=i=>document.getElementById(i);
 const P_PAINT=[['أبيض',0xf6f3ec],['أوف وايت',0xe9e3d6],['بيج',0xd9c7a8],['رملي',0xc3a77c],['رمادي فاتح',0xc9cacb],['رمادي',0x8a8d91],['فحمي',0x3a3d40],['أسود',0x222222],['كحلي',0x24324f],['أزرق',0x5b7fa6],['مريمية',0x9db09a],['أخضر',0x3f5f4a],['تركواز',0x3d7a7a],['طوبي',0xb5654a],['عنابي',0x6b2b34],['أوك',0xd8b88c],['أوك فاتح',0xe6d2ae],['أشن',0xcdb89a],['جوز',0x5c3a28],['جوز غامق',0x3b2518],['ماهوجني',0x7a3b2a]];
 const P_HANDLE=[['ذهبي',0xcf9f3f,1],['براس',0xb5893a,1],['روز جولد',0xb76e79,1],['كروم',0xd0d3d6,1],['برونزي',0x7a5a35,1],['أسود مط',0x222222,0],['أبيض',0xf6f3ec,0],['رمادي',0x8a8d91,0]];
 const P_FLOOR=[['أوك',0xffffff,1],['جوز',0x8f6a52,1],['غامق',0x5a4030,1],['رمادي خشبي',0xa0a0a0,1],['أبيض',0xf2f0ea,0],['بيج',0xd8cdb8,0],['رمادي فاتح',0xbfc1c3,0],['رمادي',0x8a8d91,0],['فحمي',0x3a3d40,0],['أسود',0x222222,0]];
-const GR=[['door','الأبواب',P_PAINT],['body','الهيكل',P_PAINT],['handle','المقابض',P_HANDLE],['floor','الأرضية',P_FLOOR],['mattress','المرتبة',null],['bed','السرير (إطار وظهر)',P_PAINT],['pillow','الوسائد',null]];
+const GR=[['door','الأبواب',P_PAINT],['body','الهيكل',P_PAINT],['handle','المقابض',P_HANDLE],['floor','الأرضية',P_FLOOR],['plinth','النعلة',P_PAINT],['cornice','الكورنيشة',P_PAINT],['mattress','المرتبة',null],['bed','السرير (إطار وظهر)',P_PAINT],['pillow','الوسائد',null]];
 const hx=c=>'#'+c.toString(16).padStart(6,'0');
 function pickInit(a){const ML=StepViewer.ML;const by={},meshes={};a.root().traverse(m=>{if(m.isMesh&&m.userData&&m.userData.grp){const g=m.userData.grp;(meshes[g]=meshes[g]||[]).push(m);if(!by[g]){by[g]=m.material=m.material.clone();by[g].userData=by[g].userData||{};by[g].userData.map=by[g].map;}else m.material=by[g];}});
  const rows=$('rows');GR.forEach(([g,n,pal0])=>{const mt=by[g];if(!mt)return;const r=document.createElement('div');r.className='row';const lab=document.createElement('span');lab.textContent=n;r.appendChild(lab);
@@ -45,6 +45,8 @@ function pickInit(a){const ML=StepViewer.ML;const by={},meshes={};a.root().trave
   rows.appendChild(r)});
  $('ptog').onclick=()=>$('pick').classList.toggle('h');}
 
+$('wallc').oninput=()=>api.wallColor(parseInt($('wallc').value.slice(1),16));
+let dopen=false; if(cfg.some(d=>d.type==='drawer'))$('drw').style.display=''; $('drw').onclick=()=>{dopen=!dopen;api.drawersOpen(dopen);$('drw').textContent=dopen?'اقفل الأدراج':'افتح الأدراج';$('drw').classList.toggle('on',dopen)};
 $('doors').onclick=()=>{open=!open;api.doorsOpen(open);$('doors').textContent=open?'اقفل الأبواب':'افتح الأبواب';$('doors').classList.toggle('on',open)};
 $('walls').onclick=()=>{ghost=!ghost;api.ghost(ghost);$('walls').textContent=ghost?'إظهار الجدران':'إخفاء الجدران';$('walls').classList.toggle('on',ghost)};
 const setRot=v=>{rot=v;api.rot(v);$('rot').textContent=v?'إيقاف الدوران':'تشغيل الدوران';$('rot').classList.toggle('on',v)};
@@ -63,20 +65,20 @@ $('rec').onclick=async()=>{
   const types=['video/mp4;codecs=avc1.42E01E','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];const mime=types.find(t=>MediaRecorder.isTypeSupported(t))||'';
   const cv=api.renderer.domElement; const st=cv.captureStream(30); const rc=new MediaRecorder(st,{mimeType:mime||undefined,videoBitsPerSecond:6e6}); const chunks=[];
   rc.ondataavailable=e=>e.data&&e.data.size&&chunks.push(e.data);
-  const wasWalk=walking; if(walking)$('walk').click(); setRot(false); api.doorsOpen(false); open=false;$('doors').textContent='افتح الأبواب';$('doors').classList.remove('on');
+  const wasWalk=walking; if(walking)$('walk').click(); setRot(false); api.doorsOpen(false);api.drawersOpen(false); open=false;$('doors').textContent='افتح الأبواب';$('doors').classList.remove('on');
   btn.dataset.busy=1; const T=22, t0=performance.now(); const fin=new Promise(r=>rc.onstop=r);
   const pal=[[0xf6f3ec],[0xd8b88c],[0x5c3a28],[0x24324f],[0xf6f3ec]]; let stage=-1; let opened=false; const ap=window.__ap||{};
   rc.start(500); api.view('front');
   const tick=()=>{const t=(performance.now()-t0)/1000; btn.textContent='⏺ جاري التسجيل '+Math.min(T,Math.floor(t))+'/'+T+'ث';
     const az=0.7+t*0.28, pol=1.12-0.18*Math.sin(Math.min(t,T)/T*Math.PI), dm=1.05-0.25*Math.sin(Math.min(t,T)/T*Math.PI);
     api.cine(az,pol,dm);
-    if(t>5&&!opened){opened=true;api.doorsOpen(true);open=true;$('doors').textContent='اقفل الأبواب';}
+    if(t>5&&!opened){opened=true;api.doorsOpen(true);api.drawersOpen(true);open=true;$('doors').textContent='اقفل الأبواب';}
     const s=t<9?-1:Math.min(4,Math.floor((t-9)/2.6)); if(s!==stage&&s>=0){stage=s;const c=pal[s][0]; if(ap.door)ap.door(c,0); if(ap.floor)ap.floor(s%2?0xffffff:0x8f6a52,1);}
     if(t>=T){rc.stop();return;} requestAnimationFrame(tick);};
   requestAnimationFrame(tick); await fin; st.getTracks().forEach(x=>x.stop());
   const blob=new Blob(chunks,{type:mime.split(';')[0]||'video/webm'}); const ext=blob.type.includes('mp4')?'mp4':'webm';
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='room-tour.'+ext;a.click();
-  btn.textContent='🎬 سجّل فيديو';delete btn.dataset.busy; api.doorsOpen(false);open=false;$('doors').textContent='افتح الأبواب';$('doors').classList.remove('on');
+  btn.textContent='🎬 سجّل فيديو';delete btn.dataset.busy; api.doorsOpen(false);api.drawersOpen(false);open=false;$('doors').textContent='افتح الأبواب';$('doors').classList.remove('on');
 };
 })();
 </script></body></html>

@@ -15,6 +15,11 @@
 <label>وحدة الملف <select id="unit"><option value="mm">مم (SolidWorks)</option><option value="cm">سم</option><option value="m">متر</option></select></label>
 <label>اتجاه الارتفاع <select id="up"><option value="y">Y (الغالب)</option><option value="z">Z</option></select></label>
 <button id="reconv">أعد التحويل</button> <label>الستايل <select id="style"><option value="video">أبيض ساتان + ذهبي + LED (مثل الفيديو)</option><option value="woodlight">أبيض مع رفوف خشب فاتح</option><option value="walnut">جوز غامق + خشب فاتح</option></select></label></div><div id="status" class="muted">اختر ملف STEP للبدء.</div><div id="unk" class="muted" hidden style="margin-top:6px;font-size:13px;line-height:1.7"></div></div>
+<div class="card" id="logincard"><b>🔐 تسجيل الدخول — حساب المهندس</b>
+<div class="row" style="margin-top:8px"><input class="t" id="lgemail" dir="ltr" placeholder="الإيميل" autocomplete="off"> <input type="password" id="lgpass" dir="ltr" placeholder="كلمة السر" autocomplete="off"> <button id="lggo">دخول</button> <button id="lgout" style="background:#e8dccd;color:#2a2420;display:none">خروج</button></div>
+<div class="muted" id="lgst" style="margin-top:6px">سجل دخولك بالإيميل وكلمة السر اللي بعتهم لك المسؤول.</div>
+<div id="myprojs" style="margin-top:6px;font-size:13px"></div>
+<details style="margin-top:6px"><summary class="muted" style="font-size:12px;cursor:pointer">إعدادات متقدمة (رابط الخادم — لا تغيّره إلا لو المسؤول طلب)</summary><input class="t" id="svurl" dir="ltr" style="width:100%;margin-top:4px"></details></div>
 <div id="panel" hidden>
 <div class="card"><div id="view"></div>
 <div class="row" style="margin-top:10px"><button id="toggleAll">افتح كل الأبواب</button> <button id="toggleDr">افتح كل الأدراج</button><label>السطوع <input type="range" id="bri2" min="40" max="180" value="100" style="width:100px"></label> <button id="tod2">🌙 ليل</button> <label>الجودة <select id="qsel2"><option value="high">عالية</option><option value="mid">متوسطة</option><option value="low">خفيفة</option></select></label> <label><input type="checkbox" id="ghost" checked> إخفاء الجدران</label><label>لون الجدار <input type="color" id="wallcol" value="#eeeae2"></label> <button id="wallreset">الأصلي</button> <label><input type="checkbox" id="rotsw"> دوران تلقائي</label> <label><input type="checkbox" id="hmarks"> أظهر مكان المفصلات (أحمر)</label><span id="picked" class="muted">اضغط على أي جزء لاختياره</span><button id="makeDoor">اجعله باب</button> <button id="makeDrawer">اجعله درج</button> <select id="tagsel"><option value="mattress">مرتبة</option><option value="bed">سرير (إطار/ظهر)</option><option value="pillow">وسادة</option><option value="">بدون وسم</option></select><button id="tagbtn">وسم القطعة</button></div></div>
@@ -28,8 +33,8 @@
 <hr style="border:0;border-top:1px solid #eee3d6;margin:12px 0">
 <div class="row"><b>٣. النشر على GitHub (تلقائي)</b></div>
 <div class="row" style="margin-top:8px"><b>طريقة النشر:</b> <select id="pubmode"><option value="server">عبر الخادم — بمفتاح شخصي (للمهندسين)</option><option value="direct">مباشر بتوكن GitHub (للمسؤول فقط)</option></select></div>
-<div class="row" id="svrow" style="margin-top:8px"><input class="t" id="svurl" dir="ltr" placeholder="رابط الخادم https://....onrender.com"> <input type="password" id="svkey" dir="ltr" placeholder="المفتاح الشخصي (سري)" autocomplete="off"> <label class="muted"><input type="checkbox" id="svsave" checked> تذكّر المفتاح على هذا الجهاز</label> <button id="svforget" style="background:#e8dccd;color:#2a2420">امسح المفتاح</button></div>
-<p class="muted" id="svwarn">المفتاح شخصي لكل مهندس ويعطيك إياه المسؤول. لا ترسله لأحد غيره. التوكن الحقيقي محفوظ في الخادم ولا يظهر هنا أبداً.</p>
+<div class="row" id="svrow" style="margin-top:8px"><span id="svstate" class="muted"></span></div>
+<p class="muted" id="svwarn">كل مهندس يدخل بإيميله وكلمة سره من بطاقة «تسجيل الدخول» في أول الصفحة. التوكن الحقيقي محفوظ في الخادم ولا يظهر هنا أبداً.</p>
 <div class="row" id="ghrow" style="margin-top:8px;display:none"><input class="t" id="ghrepo" dir="ltr" placeholder="اسمك/اسم-الريبو  مثال: ahmed/room3d"> <input type="password" id="ghtoken" dir="ltr" placeholder="التوكن (سري)" autocomplete="off"> <label class="muted"><input type="checkbox" id="ghsave" checked> تذكّر التوكن على هذا الجهاز</label> <button id="ghforget" style="background:#e8dccd;color:#2a2420">امسح التوكن</button></div>
 <p class="muted" id="ghwarn" style="color:#8a3b2b;display:none"><b>تنبيه:</b> التوكن يُحفظ في هذا المتصفح فقط. استخدم توكن مقيّد بريبو واحد، صلاحية Contents (Read and write) فقط، وبتاريخ انتهاء (30 إلى 90 يوم). لا تفعّل التذكّر على جهاز مشترك. زر «امسح التوكن» يحذفه فوراً.</p>
 <p class="muted" style="margin:8px 0;color:#b45309;font-weight:700">⚠ الرابط المنشور عام: أي شخص معه الرابط يفتحه. لا تكتب اسم العميل في العنوان أو اسم المجلد. الأفضل عنوان عام مثل «غرفة ملابس ١».</p><div class="row" style="margin-top:8px"><button id="publish">انشر واحصل على الرابط</button> <button id="export" style="background:#e8dccd;color:#2a2420">تنزيل ZIP (احتياطي)</button></div>
@@ -44,5 +49,5 @@
 <li>اضغط Generate token وانسخه والصقه فوق. يظهر مرة واحدة فقط.</li></ol>
 <p class="muted"><b>تنبيه:</b> التوكن سري مثل كلمة السر. لا ترسله لأي شخص ولا في واتساب. الأداة تحفظه في متصفحك فقط وترسله إلى GitHub فقط. لو شككت فيه احذفه من GitHub فوراً.</p></details>
 </div></div></div>
-<footer style="text-align:center;font-weight:700;color:#8a5a35;padding:10px">Eng: Ahmed Yahia · v4.23-0100</footer><script src="tool.js?v=v4.23-0100"></script>
+<footer style="text-align:center;font-weight:700;color:#8a5a35;padding:10px">Eng: Ahmed Yahia · v4.24-0100</footer><script src="tool.js?v=v4.24-0100"></script>
 </body></html>

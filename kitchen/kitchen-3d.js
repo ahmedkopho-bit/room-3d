@@ -1,6 +1,6 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id),c=$('k3Canvas'),ctx=c.getContext('2d');
-const pal={hardware:'#474849',cornerLRef:'#708eac',cornerRRef:'#af826d',worktop:'#d8c8aa',body:'#baa083',shelf:'#c9b093',front:'#668c7c',rail:'#b4977b',plinth:'#55463b',proxy:'#a38bab'};
+const pal={hardware:'#474849',cornerLRef:'#708eac',cornerRRef:'#af826d',worktop:'#d8c8aa',back:'#88a8ba',body:'#baa083',shelf:'#c9b093',front:'#668c7c',rail:'#b4977b',plinth:'#55463b',proxy:'#a38bab'};
 const mix=(s,k)=>'#'+s.slice(1).match(/../g).map(h=>Math.round(parseInt(h,16)*k).toString(16).padStart(2,'0')).join('');
 // Extend or shorten only the door-side straight run, keeping the blind side and all Y/X sections.
 const cornerZ=(side,z,delta)=>z+(side==='L'?(z>-350?delta:0):(z<-905?-delta:0));
@@ -39,7 +39,11 @@ function scene(units,ws,T,refHeight){const parts=[];for(const [i,u] of units.ent
  box('Base','body',full?0:T,0,0,full?u.w:u.w-2*T,d,T);
  if(base){const rail=Math.min(70,(d-1)/2);box('Rail_Rear','rail',T,0,u.h-T,u.w-2*T,rail,T);box('Rail_Front','rail',T,d-rail,u.h-T,u.w-2*T,rail,T);}else box('Top','body',T,0,u.h-T,u.w-2*T,d,T);
  if(u.stack?.plinth>0)box('Plinth','plinth',0,Math.max(0,d-T-25),-u.stack.plinth,u.w,T,u.stack.plinth);
- if(['single','double','wall'].includes(u.t))box('Shelf','shelf',T,0,(u.h-T)/2,u.w-2*T,d-8,T);
+ // Nominal workshop panel only. Seat the preview inside the clear cavity, without cutting unapproved grooves.
+ const hasBack=(base&&u.t!=='sink'||upper&&u.label!=='DM29')&&d>21&&u.w>2*T&&u.h>2*T;
+ const rear=hasBack?21:0;
+ if(hasBack)box('BackPanel_8mm','back',T,13,T,u.w-2*T,8,u.h-2*T);
+ if(['single','double','wall'].includes(u.t))box('Shelf','shelf',T,rear,(u.h-T)/2,u.w-2*T,d-8-rear,T);
  function hardware(x,z,W,H,j){if(!u.handle||W<100||H<55)return;const d0=d+T,mid=x+W/2;const q=(suffix,x0,y0,z0,w0,d1,h)=>box('Handle_'+(j+1)+'_'+suffix,'hardware',x0,y0,z0,w0,d1,h);if(u.handle==='knob')q('Knob',mid-12,d0,z+H/2-12,24,23,24);else if(u.handle==='edge'){const L=Math.min(W-8,120);q('Edge',mid-L/2,d0,z+H-10,L,17,10);}else if(u.handle==='bar'){const L=Math.min(W-10,128),h=z+H/2-5;q('Bar',mid-L/2,d0+15,h,L,10,10);q('PostL',mid-L/2+8,d0,h,8,15,10);q('PostR',mid+L/2-16,d0,h,8,15,10);}}
  function front(name,x,z,W,H,j,total){const gola=['golaL','golaU'].includes(u.handle),routed=u.handle==='routed',gap=gola&&H>=100&&!u.outline?.[name]&&!u.opening?.[name]&&!u.partShift?.[name]?22:0;box(name,'front',x,d,z,W,T,H-gap);const face=parts.at(-1);if(!face||face.name!==idf+'_'+name||face.profile||face.shifted)return;if(gap)face.editSize=[W,H,T];
   if(routed&&T>=14&&H>=65){const bite=Math.min(9,T/2),rise=14,poly=[[0,0],[T,0],[T,H-rise-4],[T-bite,H-rise],[T-bite,H],[0,H]];face.profile=makeProfile(poly,W,[1,2,0],world(x,d,z));face.routeRef=true;return;}

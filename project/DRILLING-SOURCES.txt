@@ -1,0 +1,21 @@
+Drilling evidence and output limits | 12 December 2026
+
+Häfele UK, Minifix 15 housings without rim: https://files.hafele.co.uk/catalogfiles/www/14CFC294.pdf
+The named 262.26.034 reference is for 18 mm stock. The catalog specifies Ø15 mm, 13.5 mm nominal bore depth with +0.5 mm tolerance, and a 9 mm bolt axis offset. It distinguishes drilling distance B24/B34 and different edge diameters by bolt. The preset uses nominal geometry, not shop tolerances.
+Häfele UK, housings with rim: https://files.hafele.co.uk/catalogfiles/www/14CFC295.pdf
+The rim housings list other stock/depth pairs. They are not interchangeable with the preset.
+Häfele US, Minifix M200 M6 262.28.642: https://www.hafele.com/INTERSHOP/web/WFS/Haefele-HAC-Site/en_US/-/USD/ViewProduct-OptimizedPDF?ADP=true&SKU=26228642
+This example gives B34 and an Ø8 mm bolt passage. It also requires choosing the receiving sleeve or dowel; the sleeve drill can be Ø8 or Ø10 depending on selection. The helper adds two linked positions as independent review operations on the same cam board. No mating board bore, engagement, sleeve depth or catalog compatibility claim is made for Ahmed’s actual hardware. Changing one operation does not silently change the other.
+
+Earlier workshop references: Dec 10 wardrobe DXF has 180 nominal two-dimensional DRILL circles (64 Ø15, 58 Ø10, 58 Ø8), no drill depths or face IDs. Its declared drawing-unit code is meters despite coordinate lengths of 2440 × 1220 for the reported mm sheets. It must not be copied as a unit-verified CAM setup. The Dec 11 1.tap contains motion and spindle instructions with no explicit unit/distance declaration or controller ID. Neither file was executed. Neither proves a Minifix hardware combination, a registered workpiece origin, or machine compatibility.
+
+Vectric post processor editing: https://docs.vectric.com/docs/V12.5/v12.5/VCarvePro/ENU/Help/form/post-processor-editing/
+The extension is a setting, not a proof of controller matching.
+HOMAG DXF import: https://www.homag.com/fileadmin/software/downloads/woodwop-dxf_import_basic.pdf
+Layer names can encode machining fields; woodWOP checks or supplements operations. The REVIEW_* layers here are deliberately not a HOMAG post.
+Biesse bSolid: https://biesse.com/ww/en/software/b_solid/
+The platform provides simulation; controller/CAM-specific verification must happen before physical machining.
+PolyBoard multiple post processors: https://wooddesigner.org/help-centre/polyboard-multiple-post-processor/
+Separate output can route different faces/operations to different machines. A receiving machine and its post still have to be known.
+
+To release a machine program: confirm the hardware SKUs and shop joint drawing, the machine/controller model and version, CAM/post or DXF profile, reachable faces, units, origin/zero, workholding and flip, tooling and run-depth rules. Operator should verify a known piece in CAM, simulate it, and test only through the shop’s approved dry-run procedure and sample stock. Nothing here claims those steps are complete. Reference layouts are not the actual Dammam cut list.

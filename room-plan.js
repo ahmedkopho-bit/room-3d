@@ -183,4 +183,25 @@ if(!$('t6')&&new URLSearchParams(location.search).get('measure')==='done'){
   note.textContent=String(j.source).startsWith('webxr')?'تم نقل قياس AR التقريبي. راجع المقاسات بالمتر قبل تصدير DXF.':'تم نقل المقاسات اليدوية. راجع البلان ثم صدّر DXF.';
  }catch(e){note.textContent='ما وصلش قياس صالح للبلان. استبدل أرقام المثال بمقاسات غرفتك قبل التصدير.';exportBtn.disabled=stepBtn.disabled=true;}
 }
+
+// Wall-length quick entry (survey usability): builds the same jog polygon from wall lengths + 90-degree turns.
+{const list=$('rlList');if(list){
+const renum=()=>[...list.rows].forEach((tr,i)=>tr.cells[0].textContent=i+1);
+const msg=t=>$('rlMsg').textContent=t;
+const row=(len='',turn='R')=>{const tr=list.insertRow();tr.insertCell().textContent='';const c1=tr.insertCell(),i=document.createElement('input');i.type='number';i.min='1';i.step='1';i.value=len;c1.append(i);const c2=tr.insertCell(),sel=document.createElement('select');sel.append(new Option('يمين ٩٠°','R'),new Option('شمال ٩٠°','L'));sel.value=turn;c2.append(sel);const c3=tr.insertCell(),del=document.createElement('button');del.type='button';del.textContent='حذف';del.onclick=()=>{tr.remove();renum();};c3.append(del);renum();};
+$('rlAdd').onclick=()=>{if(list.rows.length>=24){msg('الحد الأقصى ٢٤ حيطة.');return;}row();};
+$('rlExample').onclick=()=>{list.replaceChildren();[[4300,'L'],[2200,'L'],[1800,'R'],[1300,'L'],[2500,'L'],[3500,'R']].forEach(([l,t])=>row(l,t));msg('مثال L جاهز. اضغط «احسب الشكل».');};
+$('rlApply').onclick=()=>{
+ const rows=[...list.rows].map(tr=>({len:+tr.cells[1].querySelector('input').value,turn:tr.cells[2].querySelector('select').value}));
+ if(rows.length<3||rows.some(r=>!(r.len>0))){msg('اكتب طول كل حيطة بالمليمتر (٣ حيطات على الأقل).');return;}
+ const dirs=[[1,0],[0,1],[-1,0],[0,-1]];let d=0,x=0,y=0;const pts=[[0,0]];
+ for(let i=0;i<rows.length;i++){x+=dirs[d][0]*rows[i].len;y+=dirs[d][1]*rows[i].len;if(i<rows.length-1){d=(d+(rows[i].turn==='L'?1:3))%4;pts.push([x,y]);}}
+ if(Math.hypot(x,y)>1){msg('الشكل غير مقفل: نهاية آخر حيطة تبعد '+Math.round(Math.hypot(x,y))+' مم عن نقطة البداية. راجع الأطوال والاتجاهات.');return;}
+ const poly=$('t6poly');poly.value=pts.map(p=>p[0]+','+p[1]).join('; ');
+ $('t6polyapply').click();
+ if($('rpStatus').classList.contains('rpError')){msg('الشكل لم يُقبل. راجع رسالة البلان فوق.');return;}
+ msg('تم حساب الشكل من الأطوال. راجع البلان قبل التصدير أو التسجيل.');
+};
+row();row();row();row();
+}}
 })();

@@ -7,7 +7,7 @@
  const COOKIE_NAME='a_session_'+PROJECT;
  const get=x=>document.getElementById(x);
  const msg=s=>get('message').textContent=s;
- let jar=null,sessionSecret=null;
+ let jar=null,sessionSecret=null,stage='';
  function capture(r,content){
   const h=r.headers.get('x-fallback-cookies');
   if(h){try{jar=JSON.parse(h);}catch{jar=null;}}
@@ -37,19 +37,20 @@
   e.preventDefault();const f=e.currentTarget,button=f.querySelector('button');button.disabled=true;msg('جاري المراجعة…');
   let payload=JSON.stringify({email:f.elements.email.value.trim(),password:f.elements.password.value});f.elements.password.value='';
   try{
-   const login=await call('/account/sessions/email',{method:'POST',body:payload});payload=null;capture(login.r,login.data);
+   stage='signin';const login=await call('/account/sessions/email',{method:'POST',body:payload});payload=null;capture(login.r,login.data);
    if(!sessionSecret)throw Object.assign(Error('no session'),{status:401});
-   const me=await call('/account',{},true);
+   stage='account';const me=await call('/account',{},true);
    if(me.data&&me.data.emailVerification===true){await logout();done('بريدك مؤكد بالفعل','الحساب ده بريده مؤكد. سجّل الدخول لمساحة المهندسين من البوابة مباشرة.');return;}
-   await call('/account/verifications/email',{method:'POST',body:JSON.stringify({url:RETURN_URL})},true);
+   stage='send';await call('/account/verifications/email',{method:'POST',body:JSON.stringify({url:RETURN_URL})},true);
    await logout();
    done('اتبعت رابط التأكيد','افتح رسالة Appwrite على بريدك واضغط رابط التأكيد. بعدها ارجع سجّل الدخول من بوابة المهندسين.');
   }catch(err){
    await logout();
-   if(err.status===401)msg('بيانات الدخول غير صحيحة أو الحساب غير موجود.');
+   const tag=' (المرحلة: '+({signin:'الدخول',account:'مراجعة الحساب',send:'إرسال الرابط'}[stage]||'التحقق')+' · الرمز: '+(err.status||'شبكة')+')';
+   if(err.status===401)msg('بيانات الدخول غير صحيحة أو الحساب غير موجود.'+tag);
    else if(err.type==='user_email_already_verified')done('بريدك مؤكد بالفعل','الحساب ده بريده مؤكد. سجّل الدخول لمساحة المهندسين من البوابة مباشرة.');
-   else if(err.status===429)msg('محاولات كتير. جرّب بعد ساعة.');
-   else msg('تعذّر إرسال رابط التأكيد. تأكد من الاتصال وجرّب تاني.');
-  }finally{payload=null;button.disabled=false;}
+   else if(err.status===429)msg('محاولات كتير. جرّب بعد ساعة.'+tag);
+   else msg('تعذّر إرسال رابط التأكيد. تأكد من الاتصال وجرّب تاني.'+tag);
+  }finally{payload=null;button.disabled=false;stage='';}
  });
 })();

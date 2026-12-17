@@ -1,0 +1,120 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>قياس الغرفة بالموبايل</title><style>
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;background:#f4efe8;color:#2a2420;font-family:system-ui,Tahoma,sans-serif}.wrap{max-width:720px;margin:auto;padding:18px}.card{background:#fffdf9;border:1px solid #e2d5c4;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 3px 12px #0001}h1{font-size:25px;margin:8px 0}h2{font-size:18px;margin:12px 0 6px}.muted{color:#75685c;line-height:1.8}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}button,.btn{border:0;border-radius:12px;background:#7a4a1e;color:#fff;padding:11px 16px;font:700 15px system-ui;cursor:pointer;text-decoration:none;display:inline-block}.sec{background:#e8dccd;color:#2a2420}.ok{background:#2e6b4f}.warn{background:#fff7ed;border-color:#d6a05c}.err{color:#9f1d1d;font-weight:700}.big{font-size:19px;font-weight:700}ol{line-height:2;margin:8px 22px 8px 0;padding:0}label{display:grid;gap:4px;font-weight:700}input{border:1px solid #d8cbbb;border-radius:10px;padding:10px;font:600 16px system-ui;width:150px}.foot{text-align:center;color:#8a5a35;font-weight:700;margin:14px 0}
+#sketch{width:100%;height:260px;border:1px solid #e2d5c4;border-radius:12px;background:#fff;margin-top:10px}#arui{position:fixed;inset:0;z-index:10;display:none;pointer-events:none;color:#fff;text-shadow:0 1px 4px #000}.cross{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border:3px solid #32d583;border-radius:50%;box-shadow:0 0 0 2px #0008,inset 0 0 0 2px #0008}.cross:before,.cross:after{content:"";position:absolute;background:#32d583;left:50%;top:50%;box-shadow:0 0 3px #000}.cross:before{width:22px;height:3px;margin:-1px -11px}.cross:after{width:3px;height:22px;margin:-11px -1px}.hud{position:absolute;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));display:flex;justify-content:space-between;gap:8px}.pill{background:#0009;border-radius:999px;padding:9px 13px;font-weight:700}.controls{position:absolute;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:8px;justify-content:center;pointer-events:auto}.controls button{box-shadow:0 3px 12px #0008;padding:13px 18px}.pt{font-size:13px;max-width:48vw}.gl{position:fixed;inset:0;width:100%;height:100%;display:none}
+</style></head><body>
+<div class="wrap"><a class="btn sec" href="index.html">← الرئيسية</a><h1>📱 قياس الغرفة بالموبايل AR</h1><p class="muted">صفحة مستقلة لقياس الحيطة والارتفاع بالكاميرا، ثم ترجع المقاسات إلى أداة «قسم المطابخ». لا تُرسل الصورة أو القياس لأي خادم.</p>
+<div class="card warn"><b>مهم قبل القياس</b><ol><li>استخدم موبايل أندرويد يدعم ARCore وWebXR، وافتح الصفحة من رابط HTTPS بعد النشر أو من localhost.</li><li>الإضاءة تكون جيدة، وحرّك الموبايل ببطء حتى تتعرف الكاميرا على الأرض والحيطان.</li><li>وجّه الدائرة الخضراء في منتصف الشاشة إلى النقطة المطلوبة ثم اضغط «تثبيت النقطة».</li><li>النتيجة تقديرية بحوالي ±٢ سم حسب الإضاءة والموبايل. راجعها بالمتر قبل التصنيع.</li></ol></div>
+<div class="card"><h2>طريقة النقاط الأربع</h2><ol><li>بداية الحيطة على الأرض.</li><li>نهاية الحيطة على الأرض. المسافة بينهما هي عرض الغرفة.</li><li>نقطة السقف فوق بداية الحيطة. الفرق الرأسي هو ارتفاع الغرفة.</li><li>الركن التالي على الأرض بعد نهاية الحيطة. المسافة من النقطة الثانية هي طول الغرفة.</li></ol><div class="row" style="margin-bottom:10px"><label>شكل الغرفة <select id="amode"><option value="rect">مستطيلة (٤ نقط)</option><option value="poly">بشطرة / مضلع ٩٠°</option></select></label></div><p class="muted" id="polyhelp" hidden>للمضلع: ثبّت نقطة السقف أولاً، ثم امشِ على زوايا الأرض بالترتيب (٤ إلى ١٢ زاوية). بعد أربع زوايا على الأقل اضغط «إنهاء الزوايا» وراجع الرسم من فوق.</p><div class="row"><button id="start" type="button" class="ok">ابدأ قياس AR</button><button id="manualBtn" class="sec" type="button">إدخال يدوي بدل AR</button></div><p id="status" class="muted" role="status"></p></div>
+<div class="card"><h2>القياس الحالي</h2><div id="points" class="muted">لم تُثبت نقاط بعد.</div><div id="result" class="big" style="margin-top:8px"></div><canvas id="sketch" width="680" height="260" hidden></canvas><p id="err" class="err"></p></div>
+<div class="card" id="manual" hidden><h2>إدخال المقاسات بالمتر (بدون كاميرا)</h2><div class="row"><label>عرض الغرفة مم<input id="mw" type="number" value="3000"></label><label>طول الغرفة مم<input id="ml" type="number" value="2400"></label><label>ارتفاع الغرفة مم<input id="mh" type="number" value="2600"></label></div><div class="row" style="margin-top:10px"><button id="saveManual" class="ok" type="button">استخدم المقاس وافتح «قسم المطابخ»</button></div><div id="manualpoly" style="margin-top:14px;border-top:1px solid #eee3d6;padding-top:12px"><b>أو مضلع ٩٠° يدوي</b><p class="muted">اكتب زوايا الأرض x,z بالمليمتر بالترتيب، مع الارتفاع من خانة الارتفاع.</p><textarea id="mpoly" rows="3" style="width:100%;direction:ltr;text-align:left;border:1px solid #d8cbbb;border-radius:10px;padding:10px;font:600 15px system-ui">0,0; 4300,0; 4300,2200; 2500,2200; 2500,3500; 0,3500</textarea><div class="row" style="margin-top:8px"><button id="saveManualPoly" class="ok" type="button">استخدم المضلع وافتح «قسم المطابخ»</button></div></div></div>
+<div class="foot">Eng: Ahmed Yahia · v4.53-0400</div></div>
+<canvas id="gl" class="gl"></canvas><div id="arui"><div class="hud"><div class="pill" id="hudStep">النقطة ١ من ٤</div><div class="pill pt" id="hudHint">وجّه الدائرة لبداية الحيطة على الأرض</div></div><div class="cross" aria-hidden="true"></div><div class="controls"><button id="capture" type="button">تثبيت النقطة</button><button id="finish" class="ok" type="button" style="display:none">إنهاء الزوايا</button><button id="stop" class="sec" type="button">إنهاء</button></div></div>
+<script>
+(()=>{'use strict';
+const $=id=>document.getElementById(id), KEY='step-tool-ar-measure', ACC=20;
+const qs=new URLSearchParams(location.search),toPlan=qs.get('return')==='plan',survey=qs.get('survey')==='1';
+const planKey='step-tool-plan-measure';
+if(toPlan){document.querySelector('.wrap > a').href='index.html'+(survey?'?survey=1':'');document.querySelector('.wrap > a').textContent='← رجوع للبلان';}
+function handoff(data){try{localStorage.setItem(planKey,JSON.stringify(data));}catch(e){$('err').textContent='ما قدرناش نحفظ القياس في المتصفح. افتح صفحة البلان وأدخل المقاسات يدويًا.';return;}location.href=toPlan?'index.html?measure=done'+(survey?'&survey=1':''):'index.html?measure=done';}
+const continueText=suffix=>toPlan?'استخدم '+suffix+' وافتح البلان':'استخدم '+suffix+' وافتح «قسم المطابخ»';
+if(toPlan){$('saveManual').textContent=continueText('المقاس');$('saveManualPoly').textContent=continueText('المضلع');}
+let session=null,gl=null,ref=null,viewer=null,hit=null,lastHit=null,pts=[];
+const rectSteps=[['بداية الحيطة على الأرض','وجّه الدائرة لبداية الحيطة على الأرض'],['نهاية الحيطة على الأرض','وجّه الدائرة لنهاية الحيطة على الأرض'],['نقطة السقف فوق البداية','ارفع الدائرة إلى السقف فوق نقطة البداية'],['الركن التالي على الأرض','وجّه الدائرة للركن التالي بعد نهاية الحيطة']];
+const mode=()=>$('amode').value;
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)*1000;
+const mm=v=>Math.round(v).toLocaleString('en-US');
+function roomFromPoints(p){ if(p.length<4)return null; return {W:Math.round(dist(p[0],p[1])),H:Math.round(Math.abs(p[2].y-p[0].y)*1000),L:Math.round(dist(p[1],p[3]))}; }
+function parsePolyText(text){const pts=String(text||'').trim().split(/[\n;]+/).map(x=>x.trim().split(/\s*,\s*/).map(Number));return pts.every(a=>a.length===2&&a.every(Number.isFinite))?pts.map(a=>({x:a[0],z:a[1]})):null;}
+function validPoly(pts){
+ if(!pts||pts.length<4||pts.length>12||pts.length%2)return {errors:['المضلع يحتاج عدداً زوجياً من الزوايا، من ٤ إلى ١٢']};
+ for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];if(a.x!==b.x&&a.z!==b.z)return {errors:['كل حيطة يجب أن تكون أفقية أو رأسية (٩٠°)']};}
+ const area=pts.reduce((a,p,i)=>a+p.x*pts[(i+1)%pts.length].z-p.z*pts[(i+1)%pts.length].x,0)/2;if(Math.abs(area)<250000)return {errors:['شكل الأرض صغير جداً أو متقاطع']};
+ const minx=Math.min(...pts.map(p=>p.x)),minz=Math.min(...pts.map(p=>p.z));pts=pts.map(p=>({x:p.x-minx,z:p.z-minz}));const W=Math.max(...pts.map(p=>p.x)),L=Math.max(...pts.map(p=>p.z));
+ if(!(W>=1000&&W<=12000&&L>=1000&&L<=12000))return {errors:['أبعاد المضلع خارج حدود الأداة']};
+ return {points:pts,W,L,errors:[]};
+}
+function polyFromCapture(p){
+ if(p.length<5)return null;const H=Math.round(Math.abs(p[0].y-p[1].y)*1000),floor=p.slice(1);
+ const raw=floor.map(q=>({x:(q.x-floor[0].x)*1000,z:(q.z-floor[0].z)*1000}));
+ const ang=Math.atan2(raw[1].z,raw[1].x),rot=raw.map(q=>{const c=Math.cos(-ang),s=Math.sin(-ang);return{x:q.x*c-q.z*s,z:q.x*s+q.z*c};});
+ const first=Math.abs(rot[1].x)>=Math.abs(rot[1].z)?'H':'V',out=[{x:0,z:0}];
+ for(let i=1;i<rot.length;i++){const want=(i%2?first:first==='H'?'V':'H'),got=Math.abs(rot[i].x-out[i-1].x)>=Math.abs(rot[i].z-out[i-1].z)?'H':'V';if(got!==want)return{errors:['الزوايا لا تتبع اتجاهاً أفقياً ثم رأسياً بالتناوب. أعد القياس بالترتيب.']};out.push(want==='H'?{x:rot[i].x,z:out[i-1].z}:{x:out[i-1].x,z:rot[i].z});}
+ if(out.length%2)return{errors:['المضلع المتعامد يحتاج عدداً زوجياً من الزوايا']};
+ const close=first==='H'?'V':'H';if(close==='V')out[out.length-1].x=0;else out[out.length-1].z=0;
+ const v=validPoly(out);return v.errors.length?v:{...v,H};
+}
+function valid(r){return r&&r.W>=1000&&r.W<=12000&&r.L>=1000&&r.L<=12000&&r.H>=1800&&r.H<=4000}
+function drawSketch(poly){
+ const cv=$('sketch');if(!poly){cv.hidden=true;return;}cv.hidden=false;const c=cv.getContext('2d'),W=cv.width,H=cv.height;c.clearRect(0,0,W,H);const bw=Math.max(...poly.map(p=>p.x)),bh=Math.max(...poly.map(p=>p.z)),sc=Math.min((W-60)/bw,(H-60)/bh),ox=(W-bw*sc)/2,oy=(H-bh*sc)/2;
+ c.beginPath();poly.forEach((p,i)=>{const x=ox+p.x*sc,y=oy+p.z*sc;i?c.lineTo(x,y):c.moveTo(x,y)});c.closePath();c.fillStyle='#eadfce';c.fill();c.strokeStyle='#7a4a1e';c.lineWidth=3;c.stroke();c.fillStyle='#2a2420';c.font='700 14px system-ui';c.textAlign='center';poly.forEach((p,i)=>{const x=ox+p.x*sc,y=oy+p.z*sc;c.beginPath();c.arc(x,y,5,0,7);c.fillStyle='#b45309';c.fill();c.fillStyle='#2a2420';c.fillText(String(i+1),x,y-10);});
+}
+function paint(){
+ const poly=mode()==='poly';
+ if(poly)$('points').innerHTML=pts.map((p,i)=>'<div>'+(i?'زاوية الأرض '+i:'نقطة السقف')+' ✔</div>').join('')||'لم تُثبت نقاط بعد.';
+ else $('points').innerHTML=pts.map((p,i)=>'<div>النقطة '+(i+1)+': '+rectSteps[i][0]+' ✔</div>').join('')||'لم تُثبت نقاط بعد.';
+ if(!poly){const r=roomFromPoints(pts);drawSketch(r?[{x:0,z:0},{x:r.W,z:0},{x:r.W,z:r.L},{x:0,z:r.L}]:null);if(r){$('result').textContent='العرض '+mm(r.W)+' مم · الطول '+mm(r.L)+' مم · الارتفاع '+mm(r.H)+' مم · تقدير ±'+ACC+' مم';if(valid(r)){const b=document.createElement('button');b.id='saveAr';b.className='ok';b.type='button';b.textContent=continueText('المقاس');b.onclick=()=>save(r,'webxr');$('result').append(' ',b);}else $('err').textContent='المقاس خارج حدود الأداة. أعد القياس أو راجع النقاط.';}return;}
+ const r=polyFromCapture(pts);drawSketch(r&&r.points?r.points:null);if(r&&r.errors.length)$('err').textContent=r.errors.join(' · ');if(r&&r.points){$('err').textContent='';$('result').textContent='مضلع '+r.points.length+' زوايا · أقصى مقاس '+mm(r.W)+' × '+mm(r.L)+' مم · الارتفاع '+mm(r.H)+' مم · تقدير ±'+ACC+' مم';if(r.H>=1800&&r.H<=4000){const b=document.createElement('button');b.id='saveAr';b.className='ok';b.type='button';b.textContent=continueText('المضلع');b.onclick=()=>savePoly(r,'webxr-poly');$('result').append(' ',b);}else $('err').textContent='الارتفاع خارج حدود الأداة.';}
+}
+function save(r,source){ if(!valid(r)){$('err').textContent='راجع المقاسات قبل المتابعة.';return;} const data={format:'step-tool-ar-measure-v1',room:{W:+r.W,L:+r.L,H:+r.H},accuracyMm:ACC,source,capturedAt:new Date().toISOString()}; handoff(data); }
+function savePoly(r,source){ if(!r||!r.errors||r.errors.length||!r.points){$('err').textContent='راجع المضلع قبل المتابعة.';return;} const data={format:'step-tool-ar-measure-v2',room:{H:+r.H,poly:r.points},accuracyMm:ACC,source,capturedAt:new Date().toISOString()}; handoff(data); }
+function showManual(scroll){
+ const manual=$('manual');manual.hidden=false;
+ $('manualpoly').style.display=mode()==='poly'?'':'none';
+ if(scroll)manual.scrollIntoView({block:'start'});
+}
+function resetSession(s){
+ if(session!==s)return;
+ if(hit)try{hit.cancel()}catch(e){}
+ session=null;hit=null;lastHit=null;ref=null;viewer=null;
+ $('arui').style.display='none';$('gl').style.display='none';$('start').disabled=false;
+}
+async function start(){
+ const button=$('start'),status=$('status'),xr=navigator.xr;
+ if(button.disabled||session)return;
+ $('err').textContent='';
+ if(!window.isSecureContext||!xr||typeof xr.requestSession!=='function'){
+  status.textContent='WebXR AR مش متاح هنا. افتح رابط الأداة HTTPS مباشرةً في Chrome على أندرويد، أو كمّل بإدخال المقاسات يدويًا.';
+  showManual(true);return;
+ }
+ button.disabled=true;status.textContent='جاري فتح قياس AR…';
+ let s=null;
+ try{
+  // Request within the click. Both features are needed for the measurement controls.
+  s=await xr.requestSession('immersive-ar',{requiredFeatures:['hit-test','dom-overlay'],domOverlay:{root:$('arui')}});
+  session=s;s.addEventListener('end',()=>{if(session===s){resetSession(s);status.textContent='انتهت جلسة AR.';}},{once:true});
+  if(!s.domOverlayState||typeof s.requestHitTestSource!=='function')throw new DOMException('Missing measurement controls','NotSupportedError');
+  gl=$('gl').getContext('webgl',{xrCompatible:true,alpha:true});
+  if(!gl||typeof XRWebGLLayer!=='function')throw new DOMException('WebGL unavailable','NotSupportedError');
+  if(gl.makeXRCompatible)await gl.makeXRCompatible();
+  if(session!==s)return;
+  const layer=new XRWebGLLayer(s,gl,{alpha:true});
+  s.updateRenderState({baseLayer:layer});
+  const r=await s.requestReferenceSpace('local'),v=await s.requestReferenceSpace('viewer');
+  if(session!==s)return;
+  const source=await s.requestHitTestSource({space:v});
+  if(session!==s){try{source.cancel()}catch(e){}return;}
+  ref=r;viewer=v;hit=source;lastHit=null;pts=[];$('result').textContent='';paint();hud();
+  $('arui').style.display='block';$('gl').style.display='block';
+  status.textContent=mode()==='poly'?'ثبّت نقطة السقف، ثم زوايا الأرض بالترتيب.':'حرّك الموبايل ببطء حتى يثبت التتبع، ثم ثبّت النقاط الأربع.';
+  s.requestAnimationFrame(function loop(t,frame){
+   if(session!==s)return;
+   s.requestAnimationFrame(loop);
+   const results=frame.getHitTestResults(source),pose=results.length?results[0].getPose(r):null;
+   const p=pose&&pose.transform.position;lastHit=p?{x:p.x,y:p.y,z:p.z}:null;
+   gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  });
+ }catch(e){
+  if(s){if(session!==s)return;resetSession(s);try{await s.end()}catch(_){} }
+  const denied=e?.name==='NotAllowedError'||e?.name==='SecurityError';
+  status.textContent=denied?'المتصفح ما سمحش بفتح قياس AR. راجع إذن الكاميرا وافتح الأداة مباشرةً في Chrome، أو كمّل يدويًا.':'المتصفح ما قدرش يفتح جلسة AR المطلوبة للقياس. جرّب Chrome مباشرةً بعد تحديث خدمات Google Play للواقع المعزّز، أو كمّل بإدخال المقاسات يدويًا.';
+  button.disabled=false;showManual(true);
+ }
+}
+function hud(){const poly=mode()==='poly';if(poly){$('hudStep').textContent=pts.length?'زاوية الأرض '+pts.length:'نقطة السقف';$('hudHint').textContent=pts.length?'ثبّت الزاوية التالية بالترتيب، أو أنهِ بعد ٤ زوايا':'ثبّت نقطة على السقف لقياس الارتفاع';$('finish').style.display=pts.length>=5?'':'none';}else{$('hudStep').textContent='النقطة '+(pts.length+1)+' من ٤';$('hudHint').textContent=rectSteps[Math.min(pts.length,3)][1];$('finish').style.display='none';}}
+function capture(){ if(!lastHit){$('hudHint').textContent='لم تتعرف الكاميرا على سطح بعد. حرّك الموبايل ببطء.';return;} pts.push({...lastHit}); if(mode()==='rect'&&pts.length>=4){paint(); $('hudStep').textContent='اكتمل القياس';$('hudHint').textContent='راجع المقاس ثم استخدمه في قسم المطابخ'; if(session)session.end(); } else { hud(); paint(); } }
+function finish(){if(mode()!=='poly'||pts.length<5)return;paint();if(session)session.end();}
+$('amode').onchange=()=>{pts=[];$('polyhelp').hidden=mode()!=='poly';$('manualpoly').style.display=mode()==='poly'?'':'none';paint();hud();};
+$('start').onclick=start; $('capture').onclick=capture; $('finish').onclick=finish; $('stop').onclick=()=>session&&session.end(); $('manualBtn').onclick=()=>showManual(true); $('saveManual').onclick=()=>save({W:+$('mw').value,L:+$('ml').value,H:+$('mh').value},'manual'); $('saveManualPoly').onclick=()=>{const v=validPoly(parsePolyText($('mpoly').value));if(v.errors.length){$('err').textContent=v.errors.join(' · ');return;}savePoly({...v,H:+$('mh').value},'manual-poly');};
+window.__arMeasureTest={roomFromPoints,dist,polyFromCapture,validPoly,parsePolyText,drawSketch}; paint();hud();
+})();
+</script></body></html>

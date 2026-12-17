@@ -1,0 +1,2 @@
+- Manifold 3D 3.3.2, Apache 2.0, local geometry dependency from the published manifold-3d package. The distribution is adapted to a classic browser script, with its WebAssembly bytes embedded for offline and file:// use. See manifold-LICENSE.txt.
+- fflate 0.8.2, MIT, unmodified browser UMD JavaScript distributed by the package. See fflate-LICENSE.txt.

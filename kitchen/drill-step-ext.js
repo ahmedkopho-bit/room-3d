@@ -54,7 +54,7 @@
      });return op(A0[i],R0[i],r,depth?'CAM EDGE PASSAGE':'MATCHED JOINT BORE',join,fixedDatum(j.parts[i]));
     });
     let [x,y]=holes.map((r,i)=>rawWorld(A0[i],r));
-    if(touch.nominal&&Math.abs(x[2]-y[2])<=1.002){const aIs=proposals.has(a),k=aIs?1:0,other=1-k,side=holes[k],part=A0[k],temp=D.dims(part,side.side);if(temp.v===2){side.v=fmt((other===0?x[2]:y[2])-part.at[2]);if(side.v-side.diam/2<.25||side.v+side.diam/2>temp.l-.25)throw Error('محور الاستقبال خارج الجنب.');[x,y]=holes.map((r,i)=>rawWorld(A0[i],r));}}
+    if((touch.nominal||(m.workshopStockFit24===def.id&&['K3CU2','K3CU8'].includes(def.id)&&(proposals.has(a)!==proposals.has(b))&&touch.axis===0))&&Math.abs(x[2]-y[2])<=1.002){const aIs=proposals.has(a),k=aIs?1:0,other=1-k,side=holes[k],part=A0[k],temp=D.dims(part,side.side);if(temp.v===2){side.v=fmt((other===0?x[2]:y[2])-part.at[2]);if(side.v-side.diam/2<.25||side.v+side.diam/2>temp.l-.25)throw Error('محور الاستقبال خارج الجنب.');[x,y]=holes.map((r,i)=>rawWorld(A0[i],r));}}
     if(x.some((a,i)=>!(touch.nominal&&i===touch.axis&&Math.abs(a-y[i])<=nearGap)&&!near(a,y[i])))throw Error('المحوران لا يرجعان لنفس المركز بعد تغيير المقاس.');
     const r=holes[0].diam/2;if(x.some((a,i)=>i!==touch.axis&&(a-r<touch.from[i]+.25-eps||a+r>touch.to[i]-.25+eps)))throw Error('مركز الوصلة خارج مساحة التلامس.');
     for(let i=0;i<2;i++)out[j.parts[i]].push(holes[i]);

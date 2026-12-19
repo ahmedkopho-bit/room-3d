@@ -53,6 +53,14 @@
       return x!==y&&near(X[3-x-y],Y[3-x-y]);
      });return op(A0[i],R0[i],r,depth?'CAM EDGE PASSAGE':'MATCHED JOINT BORE',join,fixedDatum(j.parts[i]));
     });
+    if(upgraded&&def.id==='K3CU5'&&m.workshopStockFit24==='K3CU5'){
+     const k=j.parts.findIndex(id=>/^R60P[12]$/.test(id)),c=1-k,s=A0[k],panel=A0[c],sz=R0[k],pp=R0[c],hSide=holes[k],hPanel=holes[c];if(k<0||s.size.join()!=='18,330,360'||!['0,0,18','582,0,18'].includes(s.at.join())||sz.size.join()!=='17,330,373'||pp.size[2]!==17||panel.size[2]!==18||holes.some(h=>h.diam!==8))throw Error('U5 alternate stock datum not recognised.');
+     if(panel.id==='R59P2'&&panel.size.join()==='600,330,18'&&panel.at.join()==='0,0,0'&&touch.axis===2&&hPanel.side==='top'&&hSide.side==='bottom'&&[8,9].includes(from[k].u)&&[8,592].includes(from[c].u)){
+      hSide.u=9;hPanel.u=s.at[0]+9;
+     }else if(panel.id==='R59P1'&&panel.size.join()==='564,330,18'&&panel.at.join()==='18,0,360'&&touch.axis===0&&from[k].v===365&&from[c].v===9){
+      hPanel.v=9;hSide.v=panel.at[2]+9-s.at[2];
+     }else throw Error('U5 matched contact face changed.');
+    }
     let [x,y]=holes.map((r,i)=>rawWorld(A0[i],r));
     if((touch.nominal||(m.workshopStockFit24===def.id&&['K3CU2','K3CU8'].includes(def.id)&&(proposals.has(a)!==proposals.has(b))&&touch.axis===0))&&Math.abs(x[2]-y[2])<=1.002){const aIs=proposals.has(a),k=aIs?1:0,other=1-k,side=holes[k],part=A0[k],temp=D.dims(part,side.side);if(temp.v===2){side.v=fmt((other===0?x[2]:y[2])-part.at[2]);if(side.v-side.diam/2<.25||side.v+side.diam/2>temp.l-.25)throw Error('محور الاستقبال خارج الجنب.');[x,y]=holes.map((r,i)=>rawWorld(A0[i],r));}}
     if(x.some((a,i)=>!(touch.nominal&&i===touch.axis&&Math.abs(a-y[i])<=nearGap)&&!near(a,y[i])))throw Error('المحوران لا يرجعان لنفس المركز بعد تغيير المقاس.');

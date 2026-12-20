@@ -16,7 +16,7 @@
  const json=async path=>(await request(path)).json();
  const param=c=>c?'?after='+id(c):'';
  function clearPreview(){if(shown)URL.revokeObjectURL(shown);shown=null;get('render-preview').removeAttribute('src');get('preview-figure').hidden=true;get('preview-help').hidden=false;}
- function reset(){document.body.classList.add('gated');if(designBoot){get('design-work').hidden=true;location.replace(location.href);return;}access=null;owner=false;stepEnabled=false;get('unified-tabs').hidden=true;switchView(null);epoch++;projectPage=null;draftPage=null;clearPreview();get('file').value='';get('login').reset();get('heading').textContent=signInTitle;get('signin').hidden=false;get('work').hidden=true;get('projects').replaceChildren();get('versions').replaceChildren();}
+ function reset(){document.body.classList.add('gated');clearSectionFrames();stepFlow?.close();document.body.classList.remove('section-open');if(designBoot){get('design-work').hidden=true;location.replace(location.href);return;}access=null;owner=false;stepEnabled=false;get('unified-tabs').hidden=true;switchView(null);epoch++;projectPage=null;draftPage=null;clearPreview();get('file').value='';get('login').reset();get('heading').textContent=signInTitle;get('signin').hidden=false;get('work').hidden=true;get('projects').replaceChildren();get('versions').replaceChildren();}
  function error(e,fallback){if(e.status===401||e.status===403){reset();msg('الدخول غير متاح أو الصلاحية اتوقفت.');}else if(e.code==='owner_confirmation_required')msg('تعذّر التحقق من عضوية المالك. ما اتغيرتش أي صلاحيات.');else if(e.code==='owner_file_unavailable')msg('الملف مش متاح لحساب المالك. لو نسخة قديمة من غير إذن، صلاحيتها ما اتغيرتش.');else msg(fallback);}
  function addProjects(items){for(const p of items){const o=document.createElement('option');o.value=p.projectId;o.textContent=p.title+(owner?' · '+p.owner:'');get('projects').append(o);}}
  function downloadPath(project,file){return '/api'+(owner?'/owner':'')+'/download/'+id(project)+'/'+id(file);}
@@ -44,11 +44,45 @@
  }
  const stepFlow=window.mihwarStepUI?.({get,request,json});
  const tiles=Array.from(get('unified-tabs').querySelectorAll('button'));
+ const menu=['unified-tabs','section-profile','section-menu-title','section-menu-caption'], sectionFrames=new Map(),root=new URL('../',location.href);
+ const docs={kitchen:{tile:'tool-kitchen',url:'kitchen/assembly.html?layout=review',label:'قسم المطابخ'},survey:{tile:'tool-survey',url:'room-plan.html?survey=1',label:'رفع المقاسات'},drilling:{tile:'tool-furniture',url:'furniture-drilling.html',label:'تخريم الدريسنج ومعاينة الورشة'},coffee:{tile:'tool-furniture',url:'furniture-drilling.html?view=coffee3D',label:'ركن القهوة 3D'},bedroom:{tile:'tool-furniture',url:'bedroom.html',label:'غرف النوم'},niche:{tile:'tool-furniture',url:'niche.html',label:'النيش والبوفيه'}};
+ const allowed={
+  kitchen:new Set(['kitchen/assembly.html','kitchen/index.html','kitchen/kitchen3.html','kitchen/ar-measure.html','kitchen/layout-catalog-ar.txt']),
+  survey:new Set(['room-plan.html','ar-measure.html']),
+  furniture:new Set(['furniture-drilling.html','bedroom.html','niche.html','ar-measure.html','room-plan.html'])
+ };
+ function clearSectionFrames(){for(const f of sectionFrames.values())f.remove();sectionFrames.clear();get('section-documents').hidden=true;}
+ function stepEditorOpen(){return !!get('step-frame-slot').querySelector('iframe');}
  function switchView(tile){
-   stepFlow?.close();stepSeq++;activeTile=tile;clearPreview();
-   get('step-list').replaceChildren();get('step-status').textContent='';
+   stepSeq++;activeTile=tile;clearPreview();
+   if(!stepEditorOpen()){get('step-list').replaceChildren();get('step-status').textContent='';}
    for(const b of tiles)b.setAttribute('aria-pressed',String(b.id===tile));
    get('renders-work').hidden=tile!=='renders-tab';get('step-work').hidden=tile!=='step-tab';get('tool-notice').hidden=true;get('design-work').hidden=true;
+   get('section-documents').hidden=true;for(const f of sectionFrames.values())f.hidden=true;
+   get('section-bar').hidden=!tile;const display=tiles.find(b=>b.id===tile)?.querySelector('strong')?.textContent||'';get('section-title').textContent=display;
+   for(const tag of menu)get(tag).hidden=!!tile||!access;document.body.classList.toggle('section-open',!!tile);document.body.classList.toggle('section-inline',['tool-photo','tool-interior','tool-studio','tool-furniture'].includes(tile));
+   window.scrollTo(0,0);if(tile)get('section-title').focus({preventScroll:true});
+ }
+ function home(){if(!access)return;switchView(null);msg('');get('section-menu-title').focus({preventScroll:true});}
+ get('section-home').onclick=home;
+ get('workspace-brand').onclick=(e)=>{if(access){e.preventDefault();home();}};
+ const foundation=()=>showDesign('tool-furniture','foundation');
+ for(const a of document.querySelectorAll('#design-foundation [data-section-doc]'))a.onclick=e=>{e.preventDefault();openSectionDocument(a.dataset.sectionDoc);};
+ function openSectionDocument(key){const d=docs[key];if(!access||!d)return;switchView(d.tile);const group=key==='kitchen'||key==='survey'?key:'furniture';get('section-title').textContent=d.label;document.body.classList.remove('section-inline');let f=sectionFrames.get(key);
+  if(!f){f=document.createElement('iframe');f.dataset.loading='';f.title=d.label;f.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads');if(group==='survey'||group==='kitchen')f.setAttribute('allow','camera \'self\'; xr-spatial-tracking \'self\'');f.referrerPolicy='same-origin';const fixed=new URL(d.url,root);f.src=fixed.href;
+   f.addEventListener('load',()=>{delete f.dataset.loading;if(!f.hidden)get('section-documents').removeAttribute('aria-busy');let doc;try{doc=f.contentDocument;if(!doc||!f.contentWindow.location.href.startsWith(root.href))return;}catch{return;}
+    function resolve(a){try{return new URL(a.getAttribute('href'),doc.baseURI);}catch{return null;}}
+    doc.addEventListener('click',e=>{const a=e.target.closest?.('a[href]');if(!a||e.defaultPrevented)return;const u=resolve(a);if(!u||u.origin!==root.origin||!u.pathname.startsWith(root.pathname))return;
+      const rel=u.pathname.slice(root.pathname.length);
+      if((rel==='index.html'&&u.searchParams.get('hub')==='1'&&u.searchParams.get('tool')!=='5')||rel==='sections.html'){e.preventDefault();home();return;}
+      if(rel==='furniture.html'){e.preventDefault();foundation();return;}
+      if(rel==='index.html'&&u.searchParams.get('tool')==='5'){e.preventDefault();showDesign('tool-furniture','t5',u.searchParams.get('type')==='tv'?'tv':'wardrobe');return;}
+      if(rel==='kitchen/layout-catalog-ar.txt'&&group==='kitchen'){e.preventDefault();window.open(u.href,'_blank','noopener,noreferrer');return;}
+      if(!allowed[group].has(rel)){e.preventDefault();return;}
+      if(!a.hasAttribute('download')){e.preventDefault();f.dataset.loading='';get('section-documents').setAttribute('aria-busy','true');f.src=u.href;}
+    });
+   });sectionFrames.set(key,f);get('section-documents').append(f);
+  }get('section-documents').hidden=false;get('section-documents').setAttribute('aria-busy',String('loading' in f.dataset));f.hidden=false;
  }
  for(const el of document.querySelectorAll('#design-work [data-mw-initial-none]'))el.style.display='none';
  let designRuntime;const loadDesign=()=>designRuntime??=new Promise((res,rej)=>{const js=document.createElement('script');js.src='design-tools-runtime.js?v=one-login-2';js.onload=res;js.onerror=()=>{designRuntime=null;rej(Error('design assets'));};document.head.append(js);});
@@ -56,18 +90,17 @@
  const pane=(id)=>{for(const e of ['t2','t3','t4','t5'])get(e).hidden=e!==id;get('design-foundation').hidden=id!=='foundation';get('design-external').hidden=!['t2','t3'].includes(id);get('design-message').textContent='';};
  async function showDesign(tile,id,type){if(!access)return;switchView(tile);const run=stepSeq,t=access;get('design-work').hidden=false;pane(null);get('design-message').textContent='جاري فتح الأداة بنفس حساب محور…';
   try{const state=await json('/api/projects');if(run!==stepSeq||t!==access)return;if(!state?.who||state.who.role!==(owner?'owner':'engineer'))throw Object.assign(Error(),{status:403});
-   if(id!=='foundation'&&!designBoot){await loadDesign();if(run!==stepSeq||t!==access)return;}pane(id);if(id!=='foundation'&&!designBoot){if(typeof window.startMihwarDesignTools!=='function')throw Error('load');window.startMihwarDesignTools();get('t4eng').onclick=()=>get('t4file').click();designBoot=true;for(const k of ['t2','t3','t4','t5'])get(k+'back').onclick=()=>k==='t5'?showDesign('tool-furniture','foundation'):switchView(null);}
+   if(id!=='foundation'&&!designBoot){await loadDesign();if(run!==stepSeq||t!==access)return;}pane(id);if(id!=='foundation'&&!designBoot){if(typeof window.startMihwarDesignTools!=='function')throw Error('load');window.startMihwarDesignTools();get('t4eng').onclick=()=>get('t4file').click();designBoot=true;for(const k of ['t2','t3','t4','t5'])get(k+'back').onclick=()=>k==='t5'?foundation():home();}
    if(id==='t5'){get('t5pub').textContent=owner?'افتح نسخة في محرر STEP':'نزّل STEP للمحرر';const sel=get('t5type');sel.disabled=false;sel.value=type;sel.dispatchEvent(new Event('change'));sel.disabled=type==='tv';window.__t5show?.();}
   }catch(e){if(run!==stepSeq||t!==access)return;pane(null);if(e.status===401||e.status===403)error(e,'');else get('design-message').textContent='الأداة ما اتفتحتش. حاول تاني من مساحة محور.';}
  }
  get('t5pub').onclick=async()=>{if(!access||!designBoot)return;if(!owner){get('t5step').click();return;}const t=access,sku=get('t5type').value,ref=window.mihwarCurrentCabinetStep?.();if(!ref?.blob)return;const btn=get('t5pub');btn.disabled=true;
-  try{const {stepWorkspace,who}=await json('/api/projects');if(t!==access||get('t5').hidden)return;if(who?.role!=='owner'||stepWorkspace!==true||!stepFlow?.openLocalStep){get('t5step').click();return;}const buffer=await ref.blob.arrayBuffer();if(t!==access||get('t5').hidden)return;switchView('step-tab');const run=stepSeq;try{await stepFlow.openLocalStep({name:ref.name,buffer,title:sku==='tv'?'وحدة تلفزيون (من قسم الأساس)':'خزانة (من قسم الأساس)'});}catch(e){if(t===access&&run===stepSeq)error(e,'تعذّر فتح نموذج الخزانة. تقدر تنزّل STEP وتفتحه يدويًا.');}
+  try{const {stepWorkspace,who}=await json('/api/projects');if(t!==access||get('t5').hidden)return;if(who?.role!=='owner'||stepWorkspace!==true||!stepFlow?.openLocalStep){get('t5step').click();return;}const buffer=await ref.blob.arrayBuffer();if(t!==access||get('t5').hidden)return;if(stepEditorOpen()&&!window.confirm('فيه نموذج مفتوح في محرر STEP. فتح نموذج جديد هيستبدله. تكمل؟'))return;stepFlow.close();switchView('step-tab');const run=stepSeq;try{await stepFlow.openLocalStep({name:ref.name,buffer,title:sku==='tv'?'وحدة تلفزيون (من قسم الأساس)':'خزانة (من قسم الأساس)'});}catch(e){if(t===access&&run===stepSeq)error(e,'تعذّر فتح نموذج الخزانة. تقدر تنزّل STEP وتفتحه يدويًا.');}
   }catch(e){if(t===access)error(e,'تعذّر التحقق من صلاحية محرر STEP.');}finally{btn.disabled=false;}};
  get('design-wardrobe').onclick=()=>showDesign('tool-furniture','t5','wardrobe');get('design-tv').onclick=()=>showDesign('tool-furniture','t5','tv');
  for(const tile of tiles.filter(b=>b.dataset.otherTool))tile.onclick=()=>{
    if(!access)return;
-   const standalone={'tool-kitchen':'../kitchen/assembly.html?layout=review','tool-survey':'../room-plan.html?survey=1'};
-   if(Object.hasOwn(standalone,tile.id)){window.open(new URL(standalone[tile.id],location.href).href,'_blank','noopener,noreferrer');return;}
+   if(tile.id==='tool-kitchen'||tile.id==='tool-survey'){openSectionDocument(tile.id==='tool-kitchen'?'kitchen':'survey');return;}
    if(Object.hasOwn(knownDesign,tile.id)){showDesign(tile.id,knownDesign[tile.id]);return;}
  };
  get('renders-tab').onclick=async()=>{
@@ -79,10 +112,12 @@
    }catch(e){if(my===stepSeq&&token===access)error(e,'تعذّر تحميل مشروعات الرندرات.');}
  };
  get('step-tab').onclick=async()=>{
-   if(!access)return;switchView('step-tab');const my=stepSeq,token=access;get('step-status').textContent='جاري فتح المشروعات…';
+   if(!access)return;const resuming=stepEditorOpen();switchView('step-tab');const my=stepSeq,token=access;if(resuming)get('step-tools').hidden=true;else get('step-status').textContent='جاري فتح المشروعات…';
    try{
     const state=await json('/api/projects');if(my!==stepSeq||token!==access)return;
     stepEnabled=state.stepOverview===true;stepFull=stepEnabled&&state.stepWorkspace===true;
+    if(resuming&&stepFull&&owner){get('step-tools').hidden=false;return;}
+    if(resuming)stepFlow?.close();
     if(!stepEnabled){get('step-status').textContent=owner?'الأداة مش مفعّلة للحساب ده في المعاينة.':'الأيقونة ظاهرة، لكن التعديل والنشر بـ STEP مش مفعّلين لحسابك في المعاينة.';return;}
     if(stepFull&&stepFlow){await stepFlow.show();return;}
     const x=await json('/api/owner/step/overview');if(my!==stepSeq||token!==access)return;

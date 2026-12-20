@@ -1,7 +1,9 @@
 'use strict';
 (()=>{
  if(window.top!==window.self){document.body.replaceChildren();return;}
- const ownerEntry=new URLSearchParams(location.search).get('mode')==='owner';
+ const entryParams=new URLSearchParams(location.search),ownerEntry=entryParams.get('mode')==='owner';
+ const providerEntry=ownerEntry&&entryParams.get('section')==='provider';
+ const engineeringEntry=entryParams.get('tool');
  const apiOrigin='https://mihwar-engineers-staging.onrender.com', get=x=>document.getElementById(x);
  let designBoot=false,access=null,owner=false,shown=null,epoch=0,projectPage=null,draftPage=null,revisionCount=0,stepEnabled=false,stepFull=false,stepSeq=0,activeTile=null;
  const signInTitle=ownerEntry?'دخول المالك':'دخول المهندسين';
@@ -19,14 +21,55 @@
  const names={step:'draft.step',layout:'draft.json',preview:'draft.glb',render:'render.png'};
  const labels={step:'STEP',layout:'JSON',preview:'GLB',render:'صورة رندر PNG'};
  const msg=s=>get('message').textContent=s, id=encodeURIComponent, selected=()=>get('projects').value;
- const request=async(path,opt={})=>{
-  const r=await fetch(apiOrigin+path,{...opt,cache:'no-store',credentials:'omit',redirect:'error',headers:{...(opt.headers||{}),...(access?{Authorization:'Bearer '+access}:{})}});
+ const request=async(path,{sessionToken=access,...opt}={})=>{
+  const r=await fetch(apiOrigin+path,{...opt,cache:'no-store',credentials:'omit',redirect:'error',headers:{...(opt.headers||{}),...(sessionToken?{Authorization:'Bearer '+sessionToken}:{})}});
   if(!r.ok){const payload=await r.json().catch(()=>null);throw Object.assign(Error('unavailable'),{status:r.status,code:payload?.code});}return r;
  };
  const json=async path=>(await request(path)).json();
+ const providerAdmin=window.MihwarProviderHub?.({container:get('provider-admin'),request:async(path,opt)=>{
+   if(!access||!owner)throw Object.assign(Error('Owner required'),{status:403});
+   return (await request(path,{method:opt.method,...(opt.body?{body:JSON.stringify(opt.body),headers:{'Content-Type':'application/json'}}:{})})).json();
+ }});
+ let managedTools=null,managedRequired=false,pricingHandoff=false,privateEngineering=false;
+ const toolIdsByTile={'tool-photo':'photo','tool-interior':'interior','tool-studio':'studio','tool-furniture':'furniture','tool-kitchen':'kitchen','tool-survey':'survey','renders-tab':'private-renders','step-tab':'step-edit','tool-musaeer':'musaeer'};
+ function clearToolView(managed=false){const direct=get('engineering-direct-entry');if(direct)direct.hidden=true;managedRequired=managed;managedTools=null;pricingHandoff=false;privateEngineering=false;Object.keys(toolIdsByTile).forEach(tile=>{get(tile).hidden=managed;});}
+ async function syncToolControl(token){
+   if(!providerAdmin)return;
+   try{
+    const data=await json('/api/access/tools');if(token!==access)return;
+    privateEngineering=data.engineeringPrivate===true;
+    if(owner){get('provider-admin-tab').hidden=data.ownerAdmin!==true;providerAdmin.setCapabilities(data);if(providerEntry&&data.ownerAdmin===true)openProviderControl();}
+    else if(data.managed===true){
+     managedRequired=true;managedTools=data.tools||{};pricingHandoff=data.pricingHandoff===true;
+     for(const [tile,k] of Object.entries(toolIdsByTile))get(tile).hidden=managedTools[k]!==true||(k==='musaeer'&&!pricingHandoff);
+    }
+    if(privateEngineering&&Object.hasOwn(protectedEntryLabels,engineeringEntry))showProtectedEntrance(engineeringEntry);
+   }catch{}
+ }
+ async function canOpenTool(tile){
+   if(!access)return false;
+   const tool=toolIdsByTile[tile];if(owner||!managedRequired||!tool)return true;
+   if(managedTools?.[tool]!==true){msg('الأداة دي مش متاحة للحساب ده.');return false;}
+   const token=access;
+   try{const verified=await json('/api/access/tools/'+tool);return token===access&&verified.enabled===true;}
+   catch(e){if(token===access){if(e.status===403){get(tile).hidden=true;msg('صلاحية الأداة دي اتوقفت.');}else if(e.status===401)error(e,'');else msg('ما قدرناش نتأكد من صلاحية الأداة دلوقتي.');}return false;}
+ }
+ get('tool-musaeer').addEventListener('click',e=>{
+   if(!access){e.preventDefault();return;}
+   if(owner||!managedRequired)return;
+   e.preventDefault();if(!pricingHandoff||managedTools?.musaeer!==true){msg('المُسعِّر مش متاح للحساب ده.');return;}
+   const token=access;
+   window.MihwarPricingLaunch?.({report:msg,request:async(path,opt)=>{if(token!==access)throw Error('Session changed');return (await request(path,{method:opt.method,body:JSON.stringify(opt.body),headers:{'Content-Type':'application/json'}})).json();}});
+ });
+ function openProviderControl(track=true){
+   if(!access||!owner||!providerAdmin||get('provider-admin-tab').hidden)return;
+   if(track)nav.record('provider-admin');switchView('provider-admin-tab');providerAdmin.show();
+ }
+ get('provider-admin-tab').onclick=()=>openProviderControl();
+
  const param=c=>c?'?after='+id(c):'';
  function clearPreview(){if(shown)URL.revokeObjectURL(shown);shown=null;get('render-preview').removeAttribute('src');get('preview-figure').hidden=true;get('preview-help').hidden=false;}
- function reset(){nav.stop();document.body.classList.add('gated');clearSectionFrames();startController?.reset();stepFlow?.close();document.body.classList.remove('section-open');if(designBoot){get('design-work').hidden=true;location.replace(location.href);return;}access=null;owner=false;stepEnabled=false;get('unified-tabs').hidden=true;switchView(null);epoch++;projectPage=null;draftPage=null;clearPreview();get('file').value='';get('login').reset();get('heading').textContent=signInTitle;get('signin').hidden=false;get('work').hidden=true;get('projects').replaceChildren();get('versions').replaceChildren();}
+ function reset(){clearToolView();clearEmailCode();providerAdmin?.clear();get('provider-admin-tab').hidden=true;nav.stop();document.body.classList.add('gated');clearSectionFrames();startController?.reset();stepFlow?.close();document.body.classList.remove('section-open');if(designBoot){get('design-work').hidden=true;location.replace(location.href);return;}access=null;owner=false;stepEnabled=false;get('unified-tabs').hidden=true;switchView(null);epoch++;projectPage=null;draftPage=null;clearPreview();get('file').value='';get('login').reset();get('heading').textContent=signInTitle;get('signin').hidden=false;get('work').hidden=true;get('projects').replaceChildren();get('versions').replaceChildren();}
  function error(e,fallback){if(e.status===401&&activeDevice&&marked()){access=null;location.replace(canonical.href);}else if(e.status===401||e.status===403){activeDevice=false;mark(false);reset();msg('الدخول غير متاح أو الصلاحية اتوقفت.');}else if(e.code==='owner_confirmation_required')msg('تعذّر التحقق من عضوية المالك. ما اتغيرتش أي صلاحيات.');else if(e.code==='owner_file_unavailable')msg('الملف مش متاح لحساب المالك. لو نسخة قديمة من غير إذن، صلاحيتها ما اتغيرتش.');else msg(fallback);}
  function addProjects(items){for(const p of items){const o=document.createElement('option');o.value=p.projectId;o.textContent=p.title+(owner?' · '+p.owner:'');get('projects').append(o);}}
  function downloadPath(project,file){return '/api'+(owner?'/owner':'')+'/download/'+id(project)+'/'+id(file);}
@@ -57,6 +100,7 @@
  function restoreScreen(key){
   if(!access)return;
   if(key==='home'){home(false);return;}
+  if(key==='provider-admin'){openProviderControl(false);return;}
   if(key==='render'){get('renders-tab').onclick();return;}
   if(key==='step'||key==='step:editor'){openStep(key==='step:editor',false);return;}
   if(key.startsWith('doc:')){openSectionDocument(key.slice(4));return;}
@@ -71,6 +115,24 @@
  const tiles=Array.from(get('unified-tabs').querySelectorAll('button'));
  const menu=['unified-tabs','section-profile','section-menu-title','section-menu-caption'], sectionFrames=new Map(),root=new URL('../',location.href);
  const docs={kitchen:{tile:'tool-kitchen',url:'kitchen/assembly.html?layout=review',label:'قسم المطابخ'},survey:{tile:'tool-survey',url:'room-plan.html?survey=1',label:'رفع المقاسات'},drilling:{tile:'tool-furniture',url:'furniture-drilling.html',label:'تخريم الدريسنج ومعاينة الورشة'},coffee:{tile:'tool-furniture',url:'furniture-drilling.html?view=coffee3D',label:'ركن القهوة 3D'},bedroom:{tile:'tool-furniture',url:'bedroom.html',label:'غرف النوم'},niche:{tile:'tool-furniture',url:'niche.html',label:'النيش والبوفيه'}};
+ const protectedEntryLabels=Object.freeze({kitchen:'قسم المطابخ',kitchenPlan:'بلان المطابخ',kitchenCutlist:'قائمة تقطيع المطبخ',kitchenAR:'قياس المطبخ بالموبايل',kitchenCompare:'مقارنة قائمة القص',survey:'رفع المقاسات',surveyAR:'قياس الغرفة بالموبايل',foundation:'قسم الأساس',drilling:'تخريم قسم الأساس',coffee:'ركن القهوة 3D',coffeeReview:'ركن القهوة',coffeeSides:'جوانب ركن القهوة',coffeeSet:'ركن القهوة',bedroom:'غرف النوم',niche:'النيش والبوفيه'});
+ function protectedLaunch(key,setup){
+  if(!access||!privateEngineering||!Object.hasOwn(protectedEntryLabels,key))return;
+  const popup=window.open('about:blank','_blank');if(!popup){msg('اسمح بفتح علامة تبويب جديدة عشان الأداة تفتح.');return;}
+  const token=access;
+  if(setup?.survey){
+   let timer;const sent=e=>{if(e.source!==popup||e.origin!==apiOrigin||e.data?.type!=='mihwar-engineering-local-survey')return;clearTimeout(timer);removeEventListener('message',sent);if(token===access)popup.postMessage({type:'mihwar-engineering-survey-data',survey:setup.survey},apiOrigin);};
+   addEventListener('message',sent);timer=setTimeout(()=>removeEventListener('message',sent),25000);
+  }
+  void (async()=>{try{const data=await authPost('/api/engineering/navigation',{entry:key,...(setup?.dims?{setup:{dims:setup.dims}}:{})});
+   if(token!==access||popup.closed||typeof data.ticket!=='string'||!/^[a-f0-9]{64}$/.test(data.ticket))throw Error('Entry unavailable');
+   popup.location.replace(apiOrigin+'/tool-entry/index.html#'+data.ticket+(setup?.survey?'.survey':''));msg('');
+  }catch(e){try{popup.close();}catch{}if(token===access)msg(e.status===403?'صلاحية الأداة دي مش متاحة للحساب.':'الأداة ما اتفتحتش. جرّب تاني بعد تسجيل الدخول.');}})();
+ }
+ function showProtectedEntrance(key){
+  const slot=get('engineering-direct-entry');if(!slot)return;
+  slot.hidden=false;const button=slot.querySelector('button');button.textContent='افتح '+protectedEntryLabels[key];button.onclick=()=>protectedLaunch(key);
+ }
  const allowed={
   kitchen:new Set(['kitchen/assembly.html','kitchen/index.html','kitchen/kitchen3.html','kitchen/ar-measure.html','kitchen/layout-catalog-ar.txt']),
   survey:new Set(['room-plan.html','ar-measure.html']),
@@ -82,7 +144,7 @@
    stepSeq++;activeTile=tile;clearPreview();
    if(!stepEditorOpen()){get('step-list').replaceChildren();get('step-status').textContent='';}
    for(const b of tiles)b.setAttribute('aria-pressed',String(b.id===tile));
-   get('renders-work').hidden=tile!=='renders-tab';get('step-work').hidden=tile!=='step-tab';get('tool-notice').hidden=true;get('design-work').hidden=true;
+   get('provider-admin').hidden=tile!=='provider-admin-tab';get('renders-work').hidden=tile!=='renders-tab';get('step-work').hidden=tile!=='step-tab';get('tool-notice').hidden=true;get('design-work').hidden=true;
    get('section-documents').hidden=true;for(const f of sectionFrames.values())f.hidden=true;
    get('section-bar').hidden=!tile;const display=tiles.find(b=>b.id===tile)?.querySelector('strong')?.textContent||'';get('section-title').textContent=display;
    for(const tag of menu)get(tag).hidden=!!tile||!access;document.body.classList.toggle('section-open',!!tile);document.body.classList.toggle('section-inline',['tool-photo','tool-interior','tool-studio','tool-furniture'].includes(tile));
@@ -96,7 +158,7 @@
  let cabinetKind='';
  const startController=window.MihwarDesignStart?.({get,onSelect:kind=>nav.record('foundation:'+kind),start(start){if(!access)return;if(start.kind==='bedroom'||start.kind==='niche'){const saved=sectionFrames.get(start.kind);if(saved&&!window.confirm('فيه بلان مفتوح. بدء بلان جديد هيستبدله في الجلسة الحالية. تكمل؟'))return;if(saved){saved.remove();sectionFrames.delete(start.kind);}openSectionDocument(start.kind,start);return;}if(cabinetKind&&get('t5out').style.display!=='none'&&!window.confirm('فيه تصميم قطعة مفتوح. اتأكد إنك حفظته قبل بدء تصميم جديد. تكمل؟'))return;showDesign('tool-furniture','t5',start.kind,start);},open(kind){if(kind==='bedroom'||kind==='niche')openSectionDocument(kind);},canResume(kind){return kind==='bedroom'||kind==='niche'?sectionFrames.has(kind):kind===cabinetKind&&get('t5out').style.display!=='none';},resume(kind){if(kind==='bedroom'||kind==='niche')openSectionDocument(kind);else if(kind===cabinetKind){nav.record('design:t5:'+kind);switchView('tool-furniture');get('design-work').hidden=false;pane('t5');window.__t5show?.();}}});
  for(const a of document.querySelectorAll('#design-foundation [data-section-doc]'))a.onclick=e=>{e.preventDefault();openSectionDocument(a.dataset.sectionDoc);};
- function openSectionDocument(key,setup){const d=docs[key];if(!access||!d)return;nav.record('doc:'+key);switchView(d.tile);const group=key==='kitchen'||key==='survey'?key:'furniture';get('section-title').textContent=d.label;document.body.classList.remove('section-inline');let f=sectionFrames.get(key);
+ async function openSectionDocument(key,setup){if(privateEngineering)return protectedLaunch(key,setup);const d=docs[key];if(!access||!d||!await canOpenTool(d.tile))return;nav.record('doc:'+key);switchView(d.tile);const group=key==='kitchen'||key==='survey'?key:'furniture';get('section-title').textContent=d.label;document.body.classList.remove('section-inline');let f=sectionFrames.get(key);
   if(!f){f=document.createElement('iframe');f.dataset.loading='';f.title=d.label;f.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads'+(['bedroom','niche'].includes(key)?' allow-forms':''));if(group==='survey'||group==='kitchen')f.setAttribute('allow','camera \'self\'; xr-spatial-tracking \'self\'');f.referrerPolicy='same-origin';const fixed=new URL(d.url,root);f.src=fixed.href;
    f.addEventListener('load',()=>{delete f.dataset.loading;if(!f.hidden)get('section-documents').removeAttribute('aria-busy');let doc;try{doc=f.contentDocument;if(!doc||!f.contentWindow.location.href.startsWith(root.href))return;}catch{return;}
     if(setup&&(key==='bedroom'||key==='niche')&&f.contentWindow.location.href===fixed.href){
@@ -125,7 +187,7 @@
  let designRuntime;const loadDesign=()=>designRuntime??=new Promise((res,rej)=>{const js=document.createElement('script');js.src='design-tools-runtime.js?v=workbench-1';js.onload=res;js.onerror=()=>{designRuntime=null;rej(Error('design assets'));};document.head.append(js);});
  const knownDesign={'tool-photo':'t2','tool-interior':'t3','tool-studio':'t4','tool-furniture':'foundation'};
  const pane=(id)=>{for(const e of ['t2','t3','t4','t5'])get(e).hidden=e!==id;get('design-foundation').hidden=id!=='foundation';get('design-external').hidden=!['t2','t3'].includes(id);get('design-message').textContent='';};
- async function showDesign(tile,id,type,start,track=true){if(!access)return;if(track)nav.record('design:'+id+(type?':'+type:''));if(id==='foundation'&&track)startController?.restore('');switchView(tile);const run=stepSeq,t=access;get('design-work').hidden=false;pane(null);get('design-message').textContent='جاري فتح الأداة بنفس حساب محور…';
+ async function showDesign(tile,id,type,start,track=true){if(!await canOpenTool(tile))return;if(track)nav.record('design:'+id+(type?':'+type:''));if(id==='foundation'&&track)startController?.restore('');switchView(tile);const run=stepSeq,t=access;get('design-work').hidden=false;pane(null);get('design-message').textContent='جاري فتح الأداة بنفس حساب محور…';
   try{const state=await json('/api/projects');if(run!==stepSeq||t!==access)return;if(!state?.who||state.who.role!==(owner?'owner':'engineer'))throw Object.assign(Error(),{status:403});
    if(id!=='foundation'&&!designBoot){await loadDesign();if(run!==stepSeq||t!==access)return;}pane(id);
    if(id!=='foundation'){
@@ -162,7 +224,7 @@
     if(resuming&&stepFull){get('step-tools').hidden=false;stepFlow.presentEditor(showEditor);if(showEditor&&track)nav.record('step:editor');return;}
     if(resuming)stepFlow?.close();
     if(!stepEnabled){get('step-status').textContent=owner?'الأداة مش مفعّلة للحساب ده في المعاينة.':'الأيقونة ظاهرة، لكن التعديل والنشر بـ STEP مش مفعّلين لحسابك في المعاينة.';return;}
-    if(stepFull&&stepFlow){await stepFlow.show({engineer:!owner,canManage:owner&&state.stepManageEngineer===true});return;}
+    if(stepFull&&stepFlow){await stepFlow.show({engineer:!owner,canManage:owner&&state.stepManageEngineer===true,privateDraft:state.stepPrivateOnly===true});return;}
     const x=await json('/api/owner/step/overview');if(my!==stepSeq||token!==access)return;
     get('step-status').textContent=x.mode==='fixture'?'معاينة محلية ببيانات تجريبية. مش متصلة بالموقع القديم.':x.projects.length?'':'مفيش مشروعات متاحة.';
     const statuses={open:'مفتوح',locked:'مقفول',unknown:'الحالة مش متاحة'};
@@ -172,20 +234,56 @@
  get('render-preview').onerror=()=>{if(!shown)return;clearPreview();msg('تعذّر عرض الصورة.');};
  function showAccount(ok){
    if(typeof ok.token!=='string'||!ok.token||!['owner','engineer'].includes(ok.who?.role))throw Error('Invalid signed-in response');
-   access=ok.token;owner=ok.who.role==='owner';get('person').textContent=ok.who.name+' · '+(owner?'مالك':'مهندس');
+   access=ok.token;owner=ok.who.role==='owner';get('provider-admin-tab').hidden=true;clearToolView(ok.who.managedTools===true);void syncToolControl(access);get('person').textContent=ok.who.name+' · '+(owner?'مالك':'مهندس');
    get('owner-intro').hidden=!ownerEntry;get('heading').textContent=ownerEntry?'مساحة المالك':signInTitle;get('workspace-title').textContent='حسابك';
    get('scope').textContent=owner?'الرندرات الخاصة للعرض والتنزيل. التعديل والنشر في تبويب STEP منفصل.':'بتشوف ملفاتك ورندراتك بس. المالك يقدر يراجعها.';
    get('more-projects').hidden=true;get('upload').hidden=true;nav.start('home');switchView(null);
    get('unified-tabs').hidden=false;get('signin').hidden=true;get('work').hidden=false;document.body.classList.remove('gated');msg('');
  }
  const authPost=async(path,data)=>(await request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json();
+ const codeBox=get('engineer-code-entry'),codeToggle=get('engineer-code-toggle'),codeForm=get('engineer-code-form');
+ const codeField=get('engineer-code-field'),codeBack=get('engineer-code-back');
+ let codeChallenge=null,codeEmail='',codeGeneration=0;
+ function clearEmailCode(close=true){
+   codeGeneration++;codeChallenge=null;codeEmail='';codeForm.reset();codeForm.elements.email.readOnly=false;
+   codeForm.elements.otp.required=false;codeField.hidden=true;codeBack.hidden=true;
+   const submit=codeForm.querySelector('button[type=submit]');submit.textContent='إرسال الرمز';submit.disabled=false;
+   if(close){codeForm.hidden=true;codeToggle.setAttribute('aria-expanded','false');}
+ }
+ codeToggle.onclick=()=>{const open=codeForm.hidden;codeForm.hidden=!open;codeToggle.setAttribute('aria-expanded',String(open));if(open)codeForm.elements.email.focus();};
+ codeBack.onclick=()=>{clearEmailCode(false);msg('');codeForm.elements.email.focus();};
+ codeForm.onsubmit=async e=>{
+   e.preventDefault();if(ownerEntry||access)return;
+   const submit=codeForm.querySelector('button[type=submit]'),generation=codeGeneration;submit.disabled=true;
+   try{
+    if(!codeChallenge){
+     const email=codeForm.elements.email.value.trim().toLowerCase();msg('جاري طلب الرمز…');
+     const result=await authPost('/api/login/email-code/start',{email});
+     if(generation!==codeGeneration||access)return;
+     if(typeof result.challenge!=='string'||!result.challenge)throw Error('Code unavailable');
+     codeChallenge=result.challenge;codeEmail=email;codeForm.elements.email.readOnly=true;codeForm.elements.otp.required=true;
+     codeField.hidden=false;codeBack.hidden=false;submit.textContent='دخول';msg('راجع الإيميل واكتب الرمز هنا.');codeForm.elements.otp.focus();
+    }else{
+     const code=codeForm.elements.otp.value.replace(/[٠-٩۰-۹]/g,x=>String(x.charCodeAt(0)-(x.charCodeAt(0)>=1776?1776:1632)));
+     if(!/^\d{6}$/.test(code)){msg('اكتب الست أرقام اللي وصلوك.');return;}
+     codeForm.elements.otp.value='';
+     const ok=await authPost('/api/login/email-code/complete',{email:codeEmail,code,challenge:codeChallenge});
+     if(generation!==codeGeneration||access){if(typeof ok.token==='string')await request('/api/logout',{method:'POST',sessionToken:ok.token}).catch(()=>{});return;}
+     if(ok.who?.role!=='engineer')throw Error('Wrong account');clearEmailCode();showAccount(ok);
+    }
+   }catch(e){if(generation===codeGeneration)msg(codeChallenge?'الرمز مش صحيح أو انتهت صلاحيته. جرّب تاني.':'مش قادر أبعت رمز للبريد ده. تأكد إنه البريد اللي سجله المالك.');}
+   finally{if(generation===codeGeneration)submit.disabled=false;}
+ };
+ if(!ownerEntry)void json('/api/login/email-code/info').then(data=>{codeBox.hidden=data.enabled!==true;}).catch(()=>{});
+
  get('login').onsubmit=async e=>{
    e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;msg('جاري تسجيل الدخول…');
    const data={email:f.elements.email.value,password:f.elements.password.value},wanted=deviceEnabled&&f.elements.stay?.checked===true;f.elements.password.value='';
    try{
     const ok=await authPost('/api/login',data);
+    clearEmailCode();
     if(ownerEntry&&ok.who?.role!=='owner'){
-      if(typeof ok.token==='string'&&ok.token)try{await request('/api/logout',{method:'POST',headers:{Authorization:'Bearer '+ok.token}});}catch{}
+      if(typeof ok.token==='string'&&ok.token)try{await request('/api/logout',{method:'POST',sessionToken:ok.token});}catch{}
       reset();msg('الحساب ده مش حساب المالك. استخدم دخول المهندسين.');return;
     }
     if(wanted&&ok.who.role==='owner'){

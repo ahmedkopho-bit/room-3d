@@ -58,7 +58,7 @@ function footprint(){
  return validate([{x:0,y:0},{x:w,y:0},{x:w,y:l},{x:0,y:l}],w,l,h);
 }
 function render(){
- const g=footprint();draw(g);exportBtn.disabled=!!g.error;$('rpStep').disabled=!!g.error||!!(siteBound&&siteBound!==siteSig(g));siteUI(g);status.classList.toggle('rpError',!!g.error);
+ const g=footprint();draw(g);exportBtn.disabled=!!g.error;$('rpStep').disabled=!!g.error||!!(siteBound&&siteBound!==siteSig(g));siteUI(g);reviewSite(g);status.classList.toggle('rpError',!!g.error);
  root.dispatchEvent(new CustomEvent('room-plan-change'));
  status.textContent=g.error||g.p.length+' حيطات • العرض '+mm(g.W)+' مم • الطول '+mm(g.L)+' مم • الارتفاع '+mm(g.h)+' مم • المساحة '+mm(g.area/1000000)+' م²';
  $('rpWalls').replaceChildren();if(g.error)return;
@@ -108,26 +108,76 @@ function siteUI(g){
  $('rsStatus').classList.toggle('rpError',!same);$('rsStatus').textContent=!valid?'صحّح البلان الأول.':!same?'مقاسات الغرفة اتغيّرت. ارجع لنفس المقاسات أو امسح سجل الموقع. STEP متوقف لحد ما تختار.':site.length?'الأبعاد حسب القياس المدخل. راجعها قبل التصدير.':'مفيش تسجيلات للموقع لسه. ده مش معناه إن مفيش كهرباء أو تكييف.';
  if(same)site.forEach((r,i)=>{const li=document.createElement('li');const text=siteTypes[r.t]+' · حيطة '+(r.wall+1);const z=r.t==='gypsum'?' · من الأرض للجبس '+mm(r.bottom)+' مم · للسقف '+mm(g.h)+' مم · النزول '+mm(g.h-r.bottom)+' مم':' · من الأرض لأسفل العنصر '+mm(r.bottom)+' مم · ارتفاع '+mm(r.height)+' مم';li.append(r.t==='none'?text:text+' · بداية '+mm(r.offset)+' مم · عرض '+mm(r.width)+(opening(r.t)?' مم · علامة فتحة إنشائية':' مم · عمق '+mm(r.depth)+' مم')+z);const b=document.createElement('button');b.type='button';b.textContent='حذف';b.onclick=()=>{site.splice(i,1);if(!site.length)siteBound=null;render();};li.append(b);list.append(li);});
 }
+// Optional standalone survey review. The embedded/legacy planners keep their existing surfaces.
+let reviewModel=null;
+function renderSiteWall() {
+ const svg=$('svyWallView'),list=$('svyMarks'),caption=$('svyCaption');
+ svg.replaceChildren(); list.replaceChildren(); caption.textContent=''; svg.hidden=!reviewModel;
+ if(!reviewModel)return;
+ const m=reviewModel,i=+$('svyWall').value,w=m.walls[i],start=i+1,end=(i+1)%m.walls.length+1;
+ const k=Math.min(464/w.len,175/m.h),X=(600-w.len*k)/2,Y=(234+m.h*k)/2;
+ const add=(tag,attr,content)=>{const el=document.createElementNS('http://www.w3.org/2000/svg',tag);Object.entries(attr).forEach(([a,v])=>el.setAttribute(a,v));if(content!==undefined)el.textContent=content;svg.append(el);return el;};
+ add('rect',{x:X,y:Y-m.h*k,width:w.len*k,height:m.h*k,fill:'#eef5f0',stroke:'#375248','stroke-width':2});
+ for(const r of w.marks){
+  const item=document.createElement('li'),id=document.createElement('bdi'),kind=window.MihwarSurveyCad.kinds[r.t];id.textContent=r.id;id.style.fontWeight='700';item.append(id,` · ${kind.ar}`);
+  if(r.t!=='none'){
+   const box=add('rect',{x:X+r.offset*k,y:Y-r.top*k,width:r.width*k,height:(r.top-r.bottom)*k,fill:kind.color,'fill-opacity':.21,stroke:kind.color,'stroke-width':2,'stroke-dasharray':r.t==='gypsum'?'6 3':'none','data-svy-id':r.id});
+   const pick=document.createElement('button');pick.type='button';pick.className='svyPick';pick.style.color=kind.color;pick.append(id);item.prepend(pick);pick.setAttribute('aria-label','حدد '+kind.ar+' '+r.id+' على الرسم');pick.setAttribute('aria-pressed','false');
+   pick.onclick=()=>{const selected=pick.getAttribute('aria-pressed')==='true';list.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed','false'));svg.querySelectorAll('[data-svy-id]').forEach(n=>{n.setAttribute('stroke-width',2);n.setAttribute('fill-opacity',.21);});if(!selected){pick.setAttribute('aria-pressed','true');box.setAttribute('stroke-width',4);box.setAttribute('fill-opacity',.49);svg.append(box);}};
+   item.append(` · بداية ${mm(r.offset)} مم · عرض ${mm(r.width)} مم · من ${mm(r.bottom)} إلى ${mm(r.top)} مم من الأرض${r.opening?'':` · عمق ${mm(r.depth)} مم`}`);
+  }
+  list.append(item);
+ }
+ add('text',{x:X+w.len*k/2,y:Y-m.h*k-11,'text-anchor':'middle',fill:'#284f40','font-size':16,direction:'ltr'},`${mm(w.len)} × ${mm(m.h)} mm`);
+ add('text',{x:X,y:Y+24,'text-anchor':'start',fill:'#284f40','font-size':16,direction:'ltr'},`P${start}`);
+ add('text',{x:X+w.len*k,y:Y+24,'text-anchor':'end',fill:'#284f40','font-size':16,direction:'ltr'},`P${end}`);
+ caption.textContent=`حيطة ${start}: البداية من الركن ${start}، والنهاية عند الركن ${end}. ${w.marks.length?'اضغط رقم العنصر في القائمة علشان تبرزه على الواجهة.':'مفيش عناصر مسجّلة للحيطة دي.'}`;
+}
+function reviewSite(g) {
+ if(!$('svyReview')||!window.MihwarSurveyCad)return;
+ const select=$('svyWall'),button=$('svyExport'),text=$('svyStatus'),ok=!g.error&&(!siteBound||siteBound===siteSig(g));
+ reviewModel=ok?window.MihwarSurveyCad.model(g,site):null;
+ if(select.options.length!==(reviewModel?.walls.length||0)){
+  const prev=select.value;select.replaceChildren(...(reviewModel?.walls.map((w,i)=>new Option(`حيطة ${i+1} · ${mm(w.len)} مم`,String(i)))||[]));if(prev!==''&&+prev<select.options.length)select.value=prev;
+ }else if(reviewModel){reviewModel.walls.forEach((w,i)=>{const msg=`حيطة ${i+1} · ${mm(w.len)} مم`;if(select.options[i].text!==msg)select.options[i].text=msg;});}
+ select.disabled=button.disabled=!ok;
+ text.textContent=g.error?'صحّح مقاسات البلان الأول.':!ok?'البلان اتغيّر بعد التسجيل. ارجع للمقاسات الأصلية أو امسح تفاصيل الموقع قبل التصدير.':site.length?`${site.length} سجل موقع · ${g.p.length} واجهات · راجع القياسات قبل الاعتماد.`:'مفيش عناصر مسجّلة. لو صدّرت الملف الآن، الواجهات هتكون بدون تفاصيل.';
+ renderSiteWall();
+}
+if($('svyWall')){
+ $('svyWall').onchange=renderSiteWall;
+ $('svyExport').onclick=()=>{if(reviewModel&&!$('svyExport').disabled)download(window.MihwarSurveyCad.dxf(reviewModel),'application/dxf','mihwar-site-plan-and-elevations-mm-reference.dxf');};
+}
+function applySurvey(ref){
+ const {p:pts,h,mode:m}=ref.room,g=validate(pts,0,0,h,false);if(g.error)throw Error(g.error);
+ $('t6w').value=g.W;$('t6l').value=g.L;$('t6h').value=g.h;shape.value=m;
+ if(m==='custom'){count.value=pts.length;rows(pts.length,pts);}if(m==='jog')$('t6poly').value=pts.map(q=>q.x+','+q.y).join('; ');
+ site=ref.features;siteBound=siteSig(g);sync();
+ if($('t6')&&m==='jog')$('t6polyapply').click();else if($('t6')&&m==='rect')$('t6h').dispatchEvent(new Event('change'));
+ $('rsStatus').textContent='تم استيراد البلان وتفاصيل الموقع. راجعها وابدأ التصميم على نفس المقاسات.';if(surveyView)$('kpSection').hidden=false;
+}
 function attachSite(){
  const type=$('rsType'),show=()=>{const t=type.value;$('rsCeilingLabel').hidden=t!=='gypsum';siteFields.forEach(id=>{const hide=t==='none'||t==='gypsum'&&id==='rsHeight'||opening(t)&&id==='rsDepth'||['door','skirting'].includes(t)&&id==='rsBottom';$(id).closest('label').hidden=hide;$(id).disabled=hide;});$('rsWidthText').textContent=opening(t)?'عرض الفتحة الإنشائية مم':'العرض على الحيطة مم';$('rsHeightText').textContent=opening(t)?'ارتفاع الفتحة الإنشائية مم':'ارتفاع العنصر مم';$('rsBottomLabel').querySelector('span').textContent=t==='gypsum'?'من الأرض لأسفل الجبس مم':'من الأرض لأسفل العنصر مم';};show();type.onchange=show;
  function warn(m){$('rsStatus').textContent=m;$('rsStatus').classList.add('rpError');}
- $('rpSiteForm').onsubmit=e=>{e.preventDefault();const g=footprint(),t=type.value;if(g.error||siteBound&&siteBound!==siteSig(g))return;if(site.length>=48){warn('الحد الأقصى ٤٨ سجلًا للموقع.');return;}const wall=+$('rsWall').value;let [offset,width,depth,bottom,height]=siteFields.map(raw);if(opening(t))depth=1;if(['door','skirting'].includes(t))bottom=0;const r=t==='none'?{t,wall}:t==='gypsum'?{t,wall,offset,width,depth,bottom}:{t,wall,offset,width,depth,bottom,height};const error=validateSite(r,g,site);if(error){warn(error);return;}site.push(r);siteBound=siteSig(g);siteFields.forEach(id=>$(id).value='');render();};
- $('rsReset').onclick=()=>{if(confirm('تمسح تفاصيل الموقع المسجّلة؟')){site=[];siteBound=null;render();}};
+ const form=$('rpSiteForm'),add=$('rsAdd');
+ const saveSite=()=>{if(add.disabled||!form.reportValidity())return;const g=footprint(),t=type.value;if(g.error||siteBound&&siteBound!==siteSig(g))return;if(site.length>=48){warn('الحد الأقصى ٤٨ سجلًا للموقع.');return;}const wall=+$('rsWall').value;let [offset,width,depth,bottom,height]=siteFields.map(raw);if(opening(t))depth=1;if(['door','skirting'].includes(t))bottom=0;const r=t==='none'?{t,wall}:t==='gypsum'?{t,wall,offset,width,depth,bottom}:{t,wall,offset,width,depth,bottom,height};const error=validateSite(r,g,site);if(error){warn(error);return;}site.push(r);siteBound=siteSig(g);siteFields.forEach(id=>$(id).value='');render();};
+ // Sandbox permits local review, not native form submission. Keep writes in this page.
+ add.type='button';add.onclick=saveSite;form.onsubmit=e=>{e.preventDefault();saveSite();};
+ form.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&e.target.tagName==='INPUT'){e.preventDefault();saveSite();}});
+ $('rsReset').onclick=async()=>{const msg='تمسح تفاصيل الموقع المسجّلة؟';if(window.MihwarSite?await window.MihwarSite.approve(msg):confirm(msg)){site=[];siteBound=null;render();}};
  $('rsSave').onclick=()=>{const g=footprint();if(g.error||siteBound&&siteBound!==siteSig(g))return;download(JSON.stringify({format:'step-tool-survey-v1',room:{p:g.p,h:g.h,mode:shape.value},features:site},null,2),'application/json','room-survey-mm-reference.json');};
  $('rpImportOpen').onclick=()=>{$('rpSite').open=true;$('rsLoad').click();};
- $('rsLoad').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{
+ let importJob=0;
+ $('rsLoad').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const job=++importJob;try{
+  if(window.MihwarSite){const ref=await window.MihwarSite.file(f);if(job===importJob&&await window.MihwarSite.approve('استيراد رفع المقاس يستبدل البلان وتفاصيل الموقع الحالية. تكمّل؟')&&job===importJob)applySurvey(ref);return;}
   if(f.size>160000)throw Error('ملف رفع المقاس أكبر من المسموح.');const j=JSON.parse(await f.text());const old=j.format==='step-tool-site-v1';if(!old&&j.format!=='step-tool-survey-v1'||!Array.isArray(j.features)||j.features.length>48||!Array.isArray(j.room?.p))throw Error('ملف رفع المقاس غير صالح.');
   const pts=j.room.p.map(q=>({x:q?.x,y:q?.y})),g=validate(pts,0,0,j.room.h,false);if(g.error)throw Error(g.error);
   const orth=pts.every((a,i)=>a.x===pts[(i+1)%pts.length].x||a.y===pts[(i+1)%pts.length].y);const rect=JSON.stringify(pts)===JSON.stringify([{x:0,y:0},{x:g.W,y:0},{x:g.W,y:g.L},{x:0,y:g.L}]);
   const m=old?(rect?'rect':orth?'jog':'custom'):j.room.mode;if(!['rect','jog','custom'].includes(m)||m==='rect'&&!rect||m==='jog'&&!orth)throw Error('شكل الغرفة في ملف رفع المقاس غير صالح.');
   const ok=[];for(const r of j.features){const err=validateSite(r,g,ok);if(err)throw Error(err);const {t,wall,offset,width,depth,bottom,height}=r;if(opening(t)&&depth!==1||['door','skirting'].includes(t)&&bottom!==0)throw Error('قياس الفتحة أو النعلة غير صالح.');ok.push(t==='none'?{t,wall}:t==='gypsum'?{t,wall,offset,width,depth,bottom}:{t,wall,offset,width,depth,bottom,height});}
   if(!confirm('استيراد رفع المقاس يستبدل البلان وتفاصيل الموقع الحالية. تكمّل؟'))return;
-  $('t6w').value=g.W;$('t6l').value=g.L;$('t6h').value=g.h;shape.value=m;
-  if(m==='custom'){count.value=pts.length;rows(pts.length,pts);}if(m==='jog')$('t6poly').value=pts.map(q=>q.x+','+q.y).join('; ');
-  site=ok;siteBound=site.length?siteSig(g):null;sync();
-  if($('t6')&&m==='jog')$('t6polyapply').click();else if($('t6')&&m==='rect')$('t6h').dispatchEvent(new Event('change'));
-  $('rsStatus').textContent='تم استيراد البلان وتفاصيل الموقع. راجعها وابدأ التصميم على نفس المقاسات.';if(surveyView)$('kpSection').hidden=false;
- }catch(x){warn(x instanceof SyntaxError?'ملف رفع المقاس غير صالح.':x.message);}};
+  applySurvey({room:{p:pts,h:g.h,mode:m},features:ok});
+ }catch(x){if(job===importJob)warn(x instanceof SyntaxError?'ملف رفع المقاس غير صالح.':x.message);}};
 }
 function roomStep(g){
  const out=[],add=x=>(out.push('#'+(out.length+1)+'='+x+';'), '#'+out.length),n=x=>{if(Math.abs(x)<1e-12)x=0;const v=x.toFixed(10).replace(/0+$/,'');return v.endsWith('.')?v+'0':v;},vec=a=>'('+a.map(n).join(',')+')';
@@ -166,7 +216,8 @@ function reflectLegacy(){shape.value=$('t6roommode').value==='poly'?'jog':'rect'
 new MutationObserver(()=>{if(root.offsetWidth&&shape.value!=='custom'&&(shape.value==='jog')!==($('t6roommode').value==='poly'))reflectLegacy();}).observe($('t6polybox'),{attributes:true,attributeFilter:['hidden']});
 $('t6roommode').addEventListener('change',()=>{if(shape.value!=='custom'&&(shape.value==='jog')!==($('t6roommode').value==='poly'))reflectLegacy();});
 $('t6jsonin')?.addEventListener('change',()=>setTimeout(()=>{if(shape.value!=='custom')reflectLegacy();},250));
-root.roomPlanSnapshot=()=>({room:footprint(),shape:shape.value});
+root.roomPlanSnapshot=()=>{const g=footprint(),stale=!!siteBound&&(!!g.error||siteSig(g)!==siteBound);return {room:g,shape:shape.value,siteStale:stale,survey:siteBound&&!stale?{format:'step-tool-survey-v1',room:{p:g.p,h:g.h,mode:shape.value},features:site.map(r=>({...r}))}:null};};
+if(window.MihwarSite)root.applySurveyReference=ref=>applySurvey(window.MihwarSite.read(ref));
 attachSite();rows(5,[]);reflectLegacy();
 if(surveyView){$('rpHeading').textContent='رفع مقاسات';$('rpSurveyActions').hidden=false;$('kpSection').hidden=true;$('rpMeasure').href='ar-measure.html?return=plan&survey=1';$('rpOpenFurniture').onclick=()=>{$('kpSection').hidden=false;$('kpSection').scrollIntoView();};}
 $('rpMeasure').hidden=!window.isSecureContext||!['https:','http:'].includes(location.protocol);

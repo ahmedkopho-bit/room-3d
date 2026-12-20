@@ -67,13 +67,22 @@
  get('section-home').onclick=home;
  get('workspace-brand').onclick=(e)=>{if(access){e.preventDefault();home();}};
  const foundation=()=>showDesign('tool-furniture','foundation');
+ for(const b of document.querySelectorAll('[data-mi-engineering]'))b.addEventListener('click',()=>{const x=b.dataset.miEngineering;if(x==='foundation')foundation();else if(x==='survey'||x==='kitchen')openSectionDocument(x);});
  let cabinetKind='';
  const startController=window.MihwarDesignStart?.({get,start(start){if(!access)return;if(start.kind==='bedroom'||start.kind==='niche'){const saved=sectionFrames.get(start.kind);if(saved&&!window.confirm('فيه بلان مفتوح. بدء بلان جديد هيستبدله في الجلسة الحالية. تكمل؟'))return;if(saved){saved.remove();sectionFrames.delete(start.kind);}openSectionDocument(start.kind,start);return;}if(cabinetKind&&get('t5out').style.display!=='none'&&!window.confirm('فيه تصميم قطعة مفتوح. اتأكد إنك حفظته قبل بدء تصميم جديد. تكمل؟'))return;showDesign('tool-furniture','t5',start.kind,start);},open(kind){if(kind==='bedroom'||kind==='niche')openSectionDocument(kind);},canResume(kind){return kind==='bedroom'||kind==='niche'?sectionFrames.has(kind):kind===cabinetKind&&get('t5out').style.display!=='none';},resume(kind){if(kind==='bedroom'||kind==='niche')openSectionDocument(kind);else if(kind===cabinetKind){switchView('tool-furniture');get('design-work').hidden=false;pane('t5');window.__t5show?.();}}});
  for(const a of document.querySelectorAll('#design-foundation [data-section-doc]'))a.onclick=e=>{e.preventDefault();openSectionDocument(a.dataset.sectionDoc);};
  function openSectionDocument(key,setup){const d=docs[key];if(!access||!d)return;switchView(d.tile);const group=key==='kitchen'||key==='survey'?key:'furniture';get('section-title').textContent=d.label;document.body.classList.remove('section-inline');let f=sectionFrames.get(key);
   if(!f){f=document.createElement('iframe');f.dataset.loading='';f.title=d.label;f.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads'+(['bedroom','niche'].includes(key)?' allow-forms':''));if(group==='survey'||group==='kitchen')f.setAttribute('allow','camera \'self\'; xr-spatial-tracking \'self\'');f.referrerPolicy='same-origin';const fixed=new URL(d.url,root);f.src=fixed.href;
    f.addEventListener('load',()=>{delete f.dataset.loading;if(!f.hidden)get('section-documents').removeAttribute('aria-busy');let doc;try{doc=f.contentDocument;if(!doc||!f.contentWindow.location.href.startsWith(root.href))return;}catch{return;}
-    if(setup&&(key==='bedroom'||key==='niche')&&f.contentWindow.location.href===fixed.href){const dims=setup.dims,fields=['t6w','t6l','t6h'].map(id=>doc.getElementById(id)),rootPlan=doc.getElementById('rpStandalone');if(fields.every(Boolean)&&rootPlan?.roomPlanSnapshot){fields.forEach((field,i)=>{field.value=String(dims[i]);});fields[2].dispatchEvent(new Event('input',{bubbles:true}));const state=rootPlan.roomPlanSnapshot();if(!state.room?.error){const box=doc.getElementById('kpSection');const title=doc.getElementById('kpCategoryTitle');if(box&&title){box.hidden=false;title.setAttribute('tabindex','-1');title.focus({preventScroll:true});box.scrollIntoView({block:'start'});}}}setup=null;}
+    if(setup&&(key==='bedroom'||key==='niche')&&f.contentWindow.location.href===fixed.href){
+     const dims=setup.dims,fields=['t6w','t6l','t6h'].map(id=>doc.getElementById(id)),rootPlan=doc.getElementById('rpStandalone');let ready=false;
+     if(fields.every(Boolean)&&rootPlan?.roomPlanSnapshot){
+      try{if(setup.survey){if(!rootPlan.applySurveyReference)throw Error('تعذّر فتح ملف رفع المقاس هنا.');rootPlan.applySurveyReference(setup.survey);}else{fields.forEach((field,i)=>{field.value=String(dims[i]);});fields[2].dispatchEvent(new Event('input',{bubbles:true}));}ready=!rootPlan.roomPlanSnapshot().room?.error;}
+      catch(err){doc.getElementById('rpStatus').textContent=err.message;doc.getElementById('kpSection').hidden=true;}
+     }
+     if(ready){const box=doc.getElementById('kpSection'),title=doc.getElementById('kpCategoryTitle');if(box&&title){box.hidden=false;title.setAttribute('tabindex','-1');title.focus({preventScroll:true});box.scrollIntoView({block:'start'});}}
+     setup=null;
+    }
     function resolve(a){try{return new URL(a.getAttribute('href'),doc.baseURI);}catch{return null;}}
     doc.addEventListener('click',e=>{const a=e.target.closest?.('a[href]');if(!a||e.defaultPrevented)return;const u=resolve(a);if(!u||u.origin!==root.origin||!u.pathname.startsWith(root.pathname))return;
       const rel=u.pathname.slice(root.pathname.length);
@@ -88,12 +97,16 @@
   }get('section-documents').hidden=false;get('section-documents').setAttribute('aria-busy',String('loading' in f.dataset));f.hidden=false;
  }
  for(const el of document.querySelectorAll('#design-work [data-mw-initial-none]'))el.style.display='none';
- let designRuntime;const loadDesign=()=>designRuntime??=new Promise((res,rej)=>{const js=document.createElement('script');js.src='design-tools-runtime.js?v=one-login-2';js.onload=res;js.onerror=()=>{designRuntime=null;rej(Error('design assets'));};document.head.append(js);});
+ let designRuntime;const loadDesign=()=>designRuntime??=new Promise((res,rej)=>{const js=document.createElement('script');js.src='design-tools-runtime.js?v=workbench-1';js.onload=res;js.onerror=()=>{designRuntime=null;rej(Error('design assets'));};document.head.append(js);});
  const knownDesign={'tool-photo':'t2','tool-interior':'t3','tool-studio':'t4','tool-furniture':'foundation'};
  const pane=(id)=>{for(const e of ['t2','t3','t4','t5'])get(e).hidden=e!==id;get('design-foundation').hidden=id!=='foundation';get('design-external').hidden=!['t2','t3'].includes(id);get('design-message').textContent='';};
  async function showDesign(tile,id,type,start){if(!access)return;switchView(tile);const run=stepSeq,t=access;get('design-work').hidden=false;pane(null);get('design-message').textContent='جاري فتح الأداة بنفس حساب محور…';
   try{const state=await json('/api/projects');if(run!==stepSeq||t!==access)return;if(!state?.who||state.who.role!==(owner?'owner':'engineer'))throw Object.assign(Error(),{status:403});
-   if(id!=='foundation'&&!designBoot){await loadDesign();if(run!==stepSeq||t!==access)return;}pane(id);if(id!=='foundation'&&!designBoot){if(typeof window.startMihwarDesignTools!=='function')throw Error('load');window.startMihwarDesignTools();get('t4eng').onclick=()=>get('t4file').click();designBoot=true;for(const k of ['t2','t3','t4','t5'])get(k+'back').onclick=()=>k==='t5'?foundation():home();}
+   if(id!=='foundation'&&!designBoot){await loadDesign();if(run!==stepSeq||t!==access)return;}pane(id);
+   if(id!=='foundation'){
+    if(typeof window.startMihwarDesignTools!=='function')throw Error('load');window.startMihwarDesignTools(id);
+    if(!designBoot){get('t4eng').onclick=()=>get('t4file').click();designBoot=true;for(const k of ['t2','t3','t4','t5'])get(k+'back').onclick=()=>k==='t5'?foundation():home();}
+   }
    if(id==='foundation')startController?.refresh();
    if(id==='t5'){get('t5pub').textContent=owner?'افتح نسخة في محرر STEP':'نزّل STEP للمحرر';const sel=get('t5type');sel.disabled=false;sel.value=type;sel.dispatchEvent(new Event('change'));sel.disabled=type==='tv';cabinetKind=type;window.__t5show?.();if(start){for(const [i,k] of ['t5w','t5h','t5d'].entries())get(k).value=String(start.dims[i]);get('t5cols').value=String(start.cols);get('t5gen').click();const dest=get('t5err').textContent?get('t5err'):get('t5view');dest.setAttribute('tabindex','-1');dest.focus({preventScroll:true});dest.scrollIntoView({block:'nearest'});}}
   }catch(e){if(run!==stepSeq||t!==access)return;pane(null);if(e.status===401||e.status===403)error(e,'');else get('design-message').textContent='الأداة ما اتفتحتش. حاول تاني من مساحة محور.';}

@@ -24,7 +24,21 @@ function reviewDXF(p,selected,piece){
  const notes=[piece+' / '+selected.toUpperCase()+' / MM / DESIGN REVIEW ONLY', (rows.some(q=>q.pattern?.origin)?'GENERATOR REFERENCE + DESIGN OVERRIDES - NOT WORKSHOP VERIFIED - NOT FOR CUTTING OR CNC':'MANUAL COORDINATES - NATIVE 3MINIFIX NOT VERIFIED - NOT FOR CUTTING OR CNC'), 'U '+axes[f.u]+'+, V '+axes[f.v]+'+; BORE ENTERS FROM '+axes[f.n]+(f.h?'+':'-'),...rows.map(q=>q.id+'  U '+fmt(q.u)+'  V '+fmt(q.v)+'  DIA '+fmt(q.diam)+'  BLIND DEPTH '+fmt(q.depth)+(q.pattern?'  PATTERN '+q.pattern.id+' / '+q.pattern.revision+(q.pattern.origin?' / '+q.pattern.origin.rule:''):' '))];
  const end=seq(0,'ENDSEC',0,'EOF');return src.replace(seq(2,'LAYER',70,2),seq(2,'LAYER',70,3)).replace(seq(0,'ENDTAB'),seq(0,'LAYER',2,'REVIEW_NOTES',70,0,62,3,6,'CONTINUOUS',0,'ENDTAB')).slice(0,-end.length)+notes.map((line,i)=>entity(line,notes.length-1-i)).join('')+end;
 }
-async function profile(p,transform=x=>x){const {Manifold:M}=await window.loadKitchenManifold();let result=M.cube(p.size,false);let next;try{for(const q of validate(p,p.drill)){const {n,h}=dims(p,q.side),sg=h?-1:1,a=point(p,q);a[n]-=sg*.15;const c=M.cylinder(q.depth+.15,q.diam/2,q.diam/2,48);const o=c.rotate(n===0?[0,90*sg,0]:n===1?[-90*sg,0,0]:h?[180,0,0]:[0,0,0]);c.delete();const t=o.translate(a);o.delete();try{next=result.subtract(t);}finally{t.delete();}result.delete();result=next;}
+// The vendor bundles its Wasm bytes in this script. Load only when a solid is requested.
+const manifoldUrl=new URL('vendor/manifold-3.3.2.js',document.currentScript?.src||location.href).href;
+let manifoldPending=null;
+async function manifold(){
+ if(!manifoldPending){
+  const load=()=>typeof window.loadKitchenManifold==='function'?Promise.resolve():new Promise((resolve,reject)=>{
+   const js=document.createElement('script');js.src=manifoldUrl;js.async=true;
+   const cleanup=(error)=>{clearTimeout(timer);js.onload=js.onerror=null;if(error){js.remove();reject(Error('تعذّر تحميل أداة المعاينة 3D. جرّب مرة تانية.'));}else resolve();};
+   const timer=setTimeout(()=>cleanup(true),15000);js.onload=()=>cleanup(typeof window.loadKitchenManifold!=='function');js.onerror=()=>cleanup(true);document.head.append(js);
+  });
+  manifoldPending=load().then(async()=>{const loader=window.loadKitchenManifold;try{return await loader();}catch{if(window.loadKitchenManifold===loader)delete window.loadKitchenManifold;throw Error('تعذّر تشغيل أداة المعاينة 3D. جرّب مرة تانية.');}}).catch(e=>{manifoldPending=null;throw e;});
+ }
+ return manifoldPending;
+}
+async function profile(p,transform=x=>x){const {Manifold:M}=await manifold();let result=M.cube(p.size,false);let next;try{for(const q of validate(p,p.drill)){const {n,h}=dims(p,q.side),sg=h?-1:1,a=point(p,q);a[n]-=sg*.15;const c=M.cylinder(q.depth+.15,q.diam/2,q.diam/2,48);const o=c.rotate(n===0?[0,90*sg,0]:n===1?[-90*sg,0,0]:h?[180,0,0]:[0,0,0]);c.delete();const t=o.translate(a);o.delete();try{next=result.subtract(t);}finally{t.delete();}result.delete();result=next;}
  if(result.status()!=='NoError'||result.isEmpty()||result.decompose().map(i=>{i.delete();return 1;}).length!==1)throw Error('التخريم لا ينتج قطعة واحدة مغلقة. لم يُصدّر النموذج.');
  const mesh=result.getMesh(),verts=Array.from({length:mesh.numVert},(_,i)=>transform(Array.from(mesh.vertProperties.slice(i*mesh.numProp,i*mesh.numProp+3)))),faces=Array.from({length:mesh.numTri},(_,i)=>Array.from(mesh.triVerts.slice(i*3,i*3+3)));if(!faces.length)throw Error('تعذّر تكوين هندسة القطعة.');return {verts,faces};
  }finally{result.delete();}}

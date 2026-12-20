@@ -1,5 +1,5 @@
 'use strict';
-window.MihwarDesignStart=({get,start,open,canResume,resume})=>{
+window.MihwarDesignStart=({get,start,open,canResume,resume,onSelect})=>{
  const ids=['foundation-w','foundation-h','foundation-d'],fields=ids.map(get),opts=[...get('foundation-types').querySelectorAll('[data-foundation-start]')],ns='http://www.w3.org/2000/svg',outline=get('foundation-outline'),help=get('foundation-outline-hint');
  const profiles={wardrobe:{name:'خزانة / دريسنج',room:false},tv:{name:'وحدة تلفزيون',room:false},bedroom:{name:'غرفة نوم',room:true},niche:{name:'نيش / بوفيه',room:true}};
  const roomLimits=[[1000,12000],[1000,12000],[1800,4000]],pieceLimits=[[300,8000],[500,3200],[200,900]],saved=new Map();let kind='',surveyJob=0;
@@ -26,7 +26,8 @@ window.MihwarDesignStart=({get,start,open,canResume,resume})=>{
   // The editor defaults to an 18 mm carcass; its true board fit and cabinet geometry are still validated there.
   if(!p.room&&(dims[0]-18*(cols+1))/cols<150){status.textContent='العرض ده ضيق على عدد الأعمدة. قلّل الأعمدة أو راجع العرض.';get('foundation-cols').focus();return;}
   status.textContent='';start({kind,dims,cols});}
- for(const b of opts)b.onclick=()=>select(b.dataset.foundationStart);
+ for(const b of opts)b.onclick=()=>{select(b.dataset.foundationStart);onSelect?.(b.dataset.foundationStart);};
+ function restore(value){if(value){select(value,false);return;}if(kind)saved.set(kind,{dims:fields.map(e=>e.value),cols:get('foundation-cols').value});kind='';surveyJob++;for(const b of opts)b.setAttribute('aria-pressed','false');get('foundation-brief').hidden=true;}
  for(const f of fields){f.addEventListener('input',()=>{get('foundation-begin-status').textContent='';sketch();});f.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();run();}});}
  get('foundation-cols').onchange=sketch;get('foundation-create').onclick=run;get('foundation-nonrect').onclick=()=>open(kind);get('foundation-resume').onclick=()=>resume(kind);
  const localSurvey=get('foundation-survey-file');get('foundation-open-survey').onclick=()=>localSurvey.click();
@@ -35,5 +36,5 @@ window.MihwarDesignStart=({get,start,open,canResume,resume})=>{
   catch(err){if(job===surveyJob)get('foundation-begin-status').textContent=err.message;}
  };
  function reset(){surveyJob++;kind='';saved.clear();for(const f of fields)f.value='';for(const b of opts)b.setAttribute('aria-pressed','false');get('foundation-brief').hidden=true;get('foundation-workshop').open=false;}
- return Object.freeze({refresh,reset});
+ return Object.freeze({refresh,reset,restore});
 };

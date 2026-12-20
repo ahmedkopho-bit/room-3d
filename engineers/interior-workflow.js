@@ -8,12 +8,12 @@
   const card=root.querySelector('.mi-card'),status=$('t3st'),notes=[...root.querySelectorAll('[data-mi-stage]')],steps=[...root.querySelectorAll('[data-mi-step]')];
   function message(text,alert=false){status.textContent=text;status.dataset.alert=String(alert);}
   function stage(next,text='',alert=false,focus=true){
-   state=next;root.dataset.stage=next;card.setAttribute('aria-busy',String(next==='validating'));const group=next==='pick'||next==='validating'?1:next==='options'||next==='consent'?2:3;
+   state=next;root.dataset.stage=next;card.setAttribute('aria-busy',String(next==='validating'));const group=next==='pick'||next==='validating'?1:next==='options'?2:3;
    notes.forEach(el=>el.hidden=el.dataset.miStage!==next);
    steps.forEach(el=>{const n=Number(el.dataset.miStep);el.dataset.done=String(n<group);if(n===group)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');});
    $('t3source-figure').hidden=!(source&&(next==='options'||next==='review'));$('t3result-figure').hidden=next!=='review';
    $('t3comparison').hidden=$('t3source-figure').hidden;$('t3comparison').classList.toggle('mi-compare',next==='review');
-   if(next==='consent'){$('t3ack').checked=false;$('t3yes').disabled=true;}$('t3cancel').disabled=!!job?.cancel;message(text,alert);
+   if(next==='options'){$('t3ack').checked=false;$('t3yes').disabled=true;}$('t3cancel').disabled=!!job?.cancel;message(text,alert);
    if(focus&&!root.hidden){const h=notes.find(el=>!el.hidden)?.querySelector('h2');h?.focus({preventScroll:true});}
   }
   function clear(){if(localUrl)URL.revokeObjectURL(localUrl);localUrl='';source=null;result=null;$('t3orig').removeAttribute('src');$('t3out').removeAttribute('src');}
@@ -34,12 +34,10 @@
   }
   $('t3file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f&&!job)choose(f);};
   $('t3pick').onclick=()=>{if(!job)$('t3file').click();};$('t3change').onclick=()=>$('t3file').click();
-  $('t3next').onclick=()=>{if(state==='options'&&source)stage('consent','الرفع مش بيحصل إلا لما تؤكد في الخطوة دي.');};
-  $('t3no').onclick=()=>{if(state==='consent')stage('options','ما اترفعتش أي صورة. المعاينة لسه على جهازك.');};
   $('t3again').onclick=()=>{if(!job){++pickSequence;clear();stage('pick','اختَر صورة جديدة. مفيش ملف اترفَع من الخطوة دي.');}};
   function api(path,options={}){const ac=new AbortController,t=setTimeout(()=>ac.abort(),25000);return fetch(base+path,{headers,...options,signal:ac.signal}).finally(()=>clearTimeout(t));}
   function report(c,text,alert=false){if(job===c)message(text,alert);}
-  function finish(c,next,text,alert=false){if(job!==c)return;job=null;stage(next,text,alert);}
+  function finish(c,next,text,alert=false){if(job!==c)return;clearInterval(c.clock);job=null;stage(next,text,alert);}
   function stop(c){if(!c.id)return null;return c.deletion??=api('/generate/status/'+encodeURIComponent(c.id),{method:'DELETE'}).then(r=>r.ok,()=>false);}
   async function stopped(c){const ok=await stop(c);finish(c,'options',ok?'الخدمة أكدت إيقاف الطلب. الصورة الأصلية لسه هنا.':c.id?'وقّفنا عرض الطلب. الخدمة ما أكدّتش الإلغاء.':'وقّفنا المتابعة. ما قدرناش نؤكد هل الخدمة بدأت الطلب.',!ok);}
   const pause=(c,ms)=>new Promise(resolve=>{const t=setTimeout(()=>{c.interrupt=null;resolve();},ms);c.interrupt=()=>{clearTimeout(t);c.interrupt=null;resolve();};});
@@ -52,7 +50,7 @@
   }
   $('t3ack').onchange=()=>{$('t3yes').disabled=!$('t3ack').checked;};
   $('t3yes').onclick=async()=>{
-   if(state!=='consent'||!source||job||!$('t3ack').checked)return;const photo=source,c={id:null,cancel:false,deletion:null,interrupt:null};job=c;stage('working','جاري إرسال الصورة بعد موافقتك…');
+   if(state!=='options'||!source||job||!$('t3ack').checked)return;const photo=source,c={id:null,cancel:false,deletion:null,interrupt:null};job=c;stage('working','جاري إرسال الصورة بعد موافقتك…');const start=Date.now();const clock=()=>{const sec=Math.floor((Date.now()-start)/1000);$('t3elapsed').textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');};clock();c.clock=setInterval(clock,1000);
    const room=rooms[$('t3room').value]||rooms.living,style=styles[$('t3style').value]||styles.modern;
    const payload={prompt:room+' interior, '+style+' style, furnished and decorated, photorealistic, professional interior design photo, soft natural light, high detail ### blurry, deformed, distorted walls, text, watermark, people, low quality',params:{sampler_name:'k_euler_a',cfg_scale:7,denoising_strength:+$('t3strength').value||.75,control_type:'hough',width:photo.w,height:photo.h,steps:20,n:1,post_processing:[]},nsfw:false,censor_nsfw:true,r2:false,shared:false,source_image:photo.data,source_processing:'img2img'};
    try{
@@ -66,7 +64,7 @@
      if(c.cancel)return stopped(c);
      if(!data){if(++misses>20){await stop(c);return finish(c,'options','الاتصال بالخدمة انقطع. طلبنا إيقاف المحاولة وتقدر تجرب لاحقًا.',true);}report(c,'جاري إعادة الاتصال بالخدمة…');}
      else{misses=0;if(data.faulted)return finish(c,'options','الخدمة ما قدرتش تولّد تصور من الصورة دي. تقدر تغيّر الإعدادات وتحاول من جديد.',true);if(data.done)break;
-      const place=Number.isInteger(data.queue_position)&&data.queue_position>0?' · ترتيب الطلب '+fmt(data.queue_position):'';report(c,data.processing?'التصور بيتكوّن الآن عند الخدمة…':'الطلب في قائمة الانتظار عند الخدمة'+place+'.');}
+      const place=Number.isInteger(data.queue_position)&&data.queue_position>0?' · ترتيب الطلب '+fmt(data.queue_position):'',estimate=Number.isFinite(data.wait_time)&&data.wait_time>0&&data.wait_time<=2700?' · تقدير الخدمة '+fmt(Math.ceil(data.wait_time/60))+' د (ممكن يتغيّر)':'';report(c,data.processing?'التصور بيتكوّن الآن عند الخدمة…':'الطلب في قائمة الانتظار عند الخدمة'+place+estimate+'.');}
      await pause(c,8000);
     }
     if(c.cancel)return stopped(c);

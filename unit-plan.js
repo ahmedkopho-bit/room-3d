@@ -8,6 +8,11 @@ function tab(key){category=key;$('kpCategoryTitle').textContent=catalog[key].tit
 const ids=['kpWidth','kpDepth','kpHeight','kpBottom'];const read=id=>$(id).value.trim()===''?NaN:Number($(id).value);
 const fmt=n=>n.toLocaleString('en-US',{maximumFractionDigits:2});const EPS=1e-7;const roomState=()=>root.roomPlanSnapshot();
 let placed=[],bound=null,editing=-1;
+const Site=window.MihwarSite;
+const canPlace=g=>!g.error&&(Site?Site.axisAligned(g.p):roomState().shape!=='custom');
+const BOX=mark=>({x0:mark.x0,y0:mark.y0,x1:mark.x1,y1:mark.y1,z0:mark.z0,z1:mark.z1});
+function zoneHits(u,ws,marks){const seen=new Map();for(const b of blocks(u,ws[u.wall]))for(const m of Site?.hits(marks,BOX(b))||[])seen.set(m.id,m);return [...seen.values()];}
+
 const setError=s=>$('kpError').textContent=s;
 function signature(g){return JSON.stringify([g.p,g.h]);}
 function walls(g){
@@ -42,7 +47,7 @@ function check(u,g,others=placed,skip=editing){
 const color=t=>t==='wall'?['#d7eaf4','#25628b','7 4']:t==='top'?['#efe0f7','#725184','2 3']:categories[t]===catKey?['#cde9db','#28664e','none']:['#f1e0c8','#865d2d','none'];
 function node(svg,n,o,txt){const el=document.createElementNS('http://www.w3.org/2000/svg',n);for(const [k,v] of Object.entries(o))el.setAttribute(k,v);if(txt!=null)el.textContent=txt;svg.append(el);return el;}
 const text=(svg,x,y,label)=>node(svg,'text',{x,y,fill:'#342b24','font-size':13,'text-anchor':'middle','paint-order':'stroke','stroke':'#fffdf9','stroke-width':2,'pointer-events':'none'},label);
-function paint(g,current){
+function paint(g,current,marks){
  const p=$('kpPlan'),e=$('kpElevation');p.replaceChildren();e.replaceChildren();if(g.error)return;
  const s=Math.min(354/g.W,220/g.L),x=(420-g.W*s)/2,y=(280-g.L*s)/2;
  const X=a=>x+(a-g.x)*s,Y=b=>y+(g.L-b+g.y)*s;
@@ -59,27 +64,49 @@ function paint(g,current){
   [...placed.keys()].sort((a,b)=>placed[a].b-placed[b].b).forEach(i=>{const u=placed[i];blocks(u,ws[u.wall]).forEach(q=>drawUnit(p,u.t,X(q.x0),Y(q.y1),(q.x1-q.x0)*s,(q.y1-q.y0)*s,i));});
   placed.forEach((u,i)=>{if(u.wall===current&&u.inset===0)drawUnit(e,u.t,ex+u.o*r,ey-(u.b+u.h)*r,u.w*r,u.h*r,i);});
  }
+ for(const m of marks){if(!m.p)continue;const style={fill:m.opening?'none':m.color,'fill-opacity':.27,stroke:m.color,'stroke-width':m.opening?4:2,'pointer-events':'none','data-site-shape':m.id};
+  if(m.opening)node(p,'line',{...style,x1:X(m.p[0].x),y1:Y(m.p[0].y),x2:X(m.p[1].x),y2:Y(m.p[1].y)});
+  else node(p,'polygon',{...style,points:m.p.map(q=>`${X(q.x)},${Y(q.y)}`).join(' ')});
+  if(m.wall===current)node(e,'rect',{...style,x:ex+m.offset*r,y:ey-m.top*r,width:m.width*r,height:(m.top-m.bottom)*r});
+ }
+
 }
 function render(){
- const {room:g,shape}=roomState();const valid=!g.error&&shape!=='custom',same=valid&&(!bound||bound===signature(g));
- $('kpControls').hidden=!valid;$('kpAdd').disabled=!same;$('kpClear').hidden=!valid||same;
- $('kpSave').disabled=!same||!placed.length;$('kpStatus').textContent=!valid?(shape==='custom'?'الشكل الحر متاح للبلان وDXF فقط. لتوزيع الأثاث هنا اختار مستطيل أو شطرة ٩٠°.':'صحّح مقاسات البلان فوق الأول.'):(same?'التوزيع مرتبط بالبلان الحالي. احفظه كملف JSON قبل إغلاق الصفحة.':'مقاسات البلان اتغيّرت. ارجع للمقاسات السابقة لاسترجاع التوزيع، أو ابدأ توزيعًا جديدًا.');
- const list=$('kpList');list.replaceChildren();const select=$('kpWall'),prev=select.value;
+ const {room:g,siteStale,survey}=roomState(),valid=canPlace(g),same=valid&&!siteStale&&(!bound||bound===signature(g)),marks=Site?.marks(survey)||[];
+ $('kpControls').hidden=!valid;$('kpAdd').disabled=!same;$('kpClear').hidden=!valid||same||siteStale;
+ $('kpSave').disabled=!same||!placed.length;$('kpStatus').textContent=g.error?'صحّح مقاسات البلان فوق الأول.':!valid?'البلان المائل محفوظ بمقاساته الدقيقة للمعاينة. رصّ الأثاث هنا متاح للحيطان الموازية لمحاور X/Y فقط.':siteStale?'المقاسات اتغيّرت بعد رفع المقاس. ارجع لنفس البلان أو افصل سجل الموقع قبل متابعة التوزيع.':same?'التوزيع مرتبط بالبلان الحالي. احفظه كملف JSON قبل إغلاق الصفحة.':'مقاسات البلان اتغيّرت. ارجع للمقاسات الأصلية أو ابدأ توزيع جديد.';
+ $('kExample').hidden=!!(survey||siteStale);const summary=$('kpSiteSummary'),readWall=$('kpSiteWall'),list=$('kpList'),select=$('kpWall'),prev=select.value;
+ if(summary){summary.hidden=!survey;summary.textContent=survey?`رفع المقاس: ${g.p.length} حيطان · ${marks.length} سجل موقع. العلامات حسب القياس؛ التحذير لتداخل الحدود فقط (من غير اتجاه فتح أو مساحة حركة).`:'';}
+ if(readWall){$('kpSiteWallLabel').hidden=!!g.error||valid;const old=readWall.value;readWall.replaceChildren(...(!g.error?wallList(g).map(o=>new Option(o.label,o.value)):[]));if(old!==''&&+old<readWall.options.length)readWall.value=old;}
+ list.replaceChildren();
  if(valid){
   const options=wallList(g);select.replaceChildren(...options.map(o=>new Option(o.label,o.value)));
   if(prev!==''&&options.some(o=>String(o.value)===prev))select.value=prev;
-  if(same)placed.forEach((u,i)=>{const li=document.createElement('li');li.append(refLabel(u)+names[u.t]+' · حيطة '+(u.wall+1)+' · عرض '+fmt(u.w)+' مم · بداية '+fmt(u.o)+' مم · بُعد عن الحيطة '+fmt(u.inset)+' مم · عن الأرض '+fmt(u.b)+' مم');const button=(s,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=s;b.onclick=fn;li.append(b);};button('تعديل',()=>edit(i));button('حذف',()=>{placed.splice(i,1);if(!placed.length)bound=null;edit(-1);render();});list.append(li);});
+  const ws=walls(g);
+  if(same)placed.forEach((u,i)=>{const li=document.createElement('li');li.append(refLabel(u)+names[u.t]+' · حيطة '+(u.wall+1)+' · عرض '+fmt(u.w)+' مم · بداية '+fmt(u.o)+' مم · بُعد عن الحيطة '+fmt(u.inset)+' مم · عن الأرض '+fmt(u.b)+' مم');const button=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;li.append(b);};button('تعديل',()=>edit(i));button('حذف',()=>{placed.splice(i,1);if(!placed.length)bound=null;edit(-1);render();});for(const m of zoneHits(u,ws,marks)){const warning=document.createElement('div');warning.dataset.siteConflict=m.id;warning.style.color='#93371e';warning.textContent=Site.warn(m);li.append(warning);}list.append(li);});
  }
- paint(valid?g:{error:true},+select.value);board(same?placed:[]);
+ paint(g,+(valid?select.value:readWall?.value||0),marks);board(same?placed:[]);
 }
 function edit(i){editing=i;$('kpCancel').hidden=i<0;$('kpAdd').textContent=i<0?'أضف الوحدة':'احفظ التعديل';setError('');if(i<0)return;const u=placed[i];tab(categories[u.t]);$('kpType').value=u.t;$('kpWall').value=u.wall;$('kpOffset').value=u.o;$('kpInset').value=u.inset;ids.forEach((id,j)=>$(id).value=[u.w,u.d,u.h,u.b][j]);render();}
 function preset(){ids.forEach((id,i)=>$(id).value=defaults[$('kpType').value][i]);setError('');}
-$('kpType').addEventListener('change',preset);$('kpWall').addEventListener('change',render);$('kpCancel').onclick=()=>{edit(-1);preset();};
-$('kpClear').onclick=()=>{if(!confirm('مسح توزيع الأثاث الحالي والبدء من جديد؟'))return;placed=[];bound=null;edit(-1);render();};
-$('kpForm').addEventListener('submit',ev=>{ev.preventDefault();const {room:g,shape}=roomState();if(g.error||shape==='custom'||bound&&bound!==signature(g))return;if(placed.length>=48&&editing<0){setError('الحد الأقصى ٤٨ وحدة في التوزيع.');return;}const [w,d,h,b]=ids.map(read);const u={t:$('kpType').value,wall:+$('kpWall').value,o:read('kpOffset'),inset:read('kpInset'),w,d,h,b,...(editing>=0&&placed[editing]?.t===$('kpType').value?{ref:placed[editing].ref}:{})};const error=check(u,g);if(error){setError(error);return;} if(editing<0)placed.push(u);else placed[editing]=u;bound=signature(g);edit(-1);render();});
+$('kpType').addEventListener('change',preset);$('kpWall').addEventListener('change',render);$('kpSiteWall')?.addEventListener('change',render);$('kpCancel').onclick=()=>{edit(-1);preset();};
+$('kpClear').onclick=async()=>{const note='مسح توزيع الأثاث الحالي والبدء من جديد؟';if(!(Site?await Site.approve(note):confirm(note)))return;placed=[];bound=null;edit(-1);render();};
+$('kpForm').addEventListener('submit',ev=>{ev.preventDefault();const {room:g,siteStale}=roomState();if(!canPlace(g)||siteStale||bound&&bound!==signature(g))return;if(placed.length>=48&&editing<0){setError('الحد الأقصى ٤٨ وحدة في التوزيع.');return;}const [w,d,h,b]=ids.map(read);const u={t:$('kpType').value,wall:+$('kpWall').value,o:read('kpOffset'),inset:read('kpInset'),w,d,h,b,...(editing>=0&&placed[editing]?.t===$('kpType').value?{ref:placed[editing].ref}:{})};const error=check(u,g);if(error){setError(error);return;} if(editing<0)placed.push(u);else placed[editing]=u;bound=signature(g);edit(-1);render();});
 document.querySelectorAll('[data-kp-cat]').forEach(b=>b.onclick=()=>{edit(-1);tab(b.dataset.kpCat);});
-$('kpSave').onclick=()=>{const {room:g,shape}=roomState();if(g.error||shape==='custom'||bound!==signature(g)||!placed.length)return;const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify({format:'step-tool-furniture-v1',room:{p:g.p,h:g.h},items:placed},null,2)],{type:'application/json'}));a.href=url;a.download='furniture-layout-mm-reference.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-$('kpLoad').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const {room:g,shape}=roomState();try{if(f.size>200000||g.error||shape==='custom')throw Error('ملف غير صالح أو البلان الحالي غير متعامد.');const j=JSON.parse(await f.text());if(j.format!=='step-tool-furniture-v1'||!j.room||!Array.isArray(j.items)||j.items.length>48)throw Error('ملف توزيع الأثاث غير صالح.');if(JSON.stringify([j.room.p,j.room.h])!==signature(g)||signature(roomState().room)!==signature(g)||roomState().shape!==shape)throw Error('الملف لغرفة مختلفة. أدخل نفس الزوايا والارتفاع أولًا.');const good=[];for(const a of j.items){if(!a||check(a,g,good,-1))throw Error('فيه وحدة غير صالحة في الملف. التوزيع الحالي لم يتغيّر.');const {t,wall,o,inset,w,d,h,b}=a;good.push({t,wall,o,inset,w,d,h,b,...(refs(a)?{ref:a.ref}:{})});}if(placed.length&&!confirm('فتح الملف يستبدل التوزيع الحالي. تكمّل؟'))return;placed=good;bound=placed.length?signature(g):null;edit(-1);render();}catch(x){setError(x instanceof SyntaxError?'ملف توزيع الأثاث غير صالح.':x.message);}};
+$('kpSave').onclick=()=>{const {room:g,survey,siteStale}=roomState();if(!canPlace(g)||siteStale||bound!==signature(g)||!placed.length)return;const doc={format:survey?'step-tool-furniture-v2':'step-tool-furniture-v1',room:{p:g.p,h:g.h},items:placed,...(survey?{survey}:{})};const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)],{type:'application/json'}));a.href=url;a.download='furniture-layout-mm-reference.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+let restoreJob=0;
+$('kpLoad').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const job=++restoreJob;try{
+ if(f.size>240000)throw Error('ملف الأثاث أكبر من المسموح.');const j=JSON.parse(await f.text());if(job!==restoreJob)return;
+ if(!['step-tool-furniture-v1','step-tool-furniture-v2'].includes(j.format)||!j.room||!Array.isArray(j.items)||j.items.length>48)throw Error('ملف توزيع الأثاث غير صالح.');
+ const current=roomState(),survey=j.format==='step-tool-furniture-v2'?Site.read(j.survey):null;
+ let g=current.room;
+ if(survey){if(!Site.matches(survey,j.room.p,j.room.h)||!Site.axisAligned(survey.room.p))throw Error('ملف الأثاث لا يطابق رفع المقاس أو الحيطان مائلة.');g={p:survey.room.p,h:survey.room.h};}
+ else if(!canPlace(g)||current.siteStale||JSON.stringify([j.room.p,j.room.h])!==signature(g))throw Error('الملف لغرفة مختلفة. أدخل نفس الزوايا والارتفاع أولًا.');
+ const good=[];for(const a of j.items){if(!a||check(a,g,good,-1))throw Error('فيه وحدة غير صالحة في الملف. التوزيع الحالي لم يتغيّر.');const {t,wall,o,inset,w,d,h,b}=a;good.push({t,wall,o,inset,w,d,h,b,...(refs(a)?{ref:a.ref}:{})});}
+ const note='فتح الملف يستبدل البلان أو التوزيع الحالي. تكمّل؟';if((placed.length||survey&&current.survey)&&!(Site?await Site.approve(note):confirm(note)))return;if(job!==restoreJob)return;
+ if(survey){if(!root.applySurveyReference)throw Error('استيراد رفع المقاس مش متاح في الصفحة دي.');root.applySurveyReference(survey);}
+ placed=good;bound=placed.length?signature(g):null;edit(-1);render();
+ }catch(x){if(job===restoreJob)setError(x instanceof SyntaxError?'ملف توزيع الأثاث غير صالح.':x.message);}};
 const limits={kbL:[500,6000],kbW:[400,3000],kbT:[6,36],kbGap:[0,15],kbTrim:[0,100]};
 
 function refs(){return null;}

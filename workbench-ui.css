@@ -1,0 +1,49 @@
+/* Shared Arabic workbench controls. */
+.mw-line-icon{display:inline-block;width:1.15em;height:1.15em;flex:none;vertical-align:-.25em;margin-inline-end:.45em}
+.mw-tool-icon{display:grid;place-items:center;width:54px;height:54px;border-radius:12px;color:#1f5546;background:#e7f0eb;border:1px solid #d3e3da}
+.mw-tool-icon .mw-line-icon{width:29px;height:29px;margin:0}
+#unified-tabs .mw-tool-icon{margin:0 auto 7px}
+#unified-tabs :is(button,a):hover .mw-tool-icon,#unified-tabs :is(button,a):focus-visible .mw-tool-icon{border-color:#417e67;background:#dcebe3}
+[data-mw-icon] .mw-line-icon{margin-inline-end:.38em}
+.mw-file-control{display:inline-flex;align-items:center;flex-wrap:wrap;gap:5px 9px;max-width:100%;vertical-align:middle}
+.mw-file-control [hidden]{display:none!important}
+.mw-file-control .mw-file-trigger{max-width:100%;line-height:1.35;text-align:start;white-space:normal}
+.mw-file-name{color:#4c5b52;max-width:min(48ch,100%);overflow-wrap:anywhere;font-size:.84em}
+.mw-file-trigger:focus-visible{outline:2px solid #2b6652;outline-offset:2px}
+#t3.mw-interior{color:#262e2a;--mi-accent:#255648;--mi-subtle:#52645b;--mi-stroke:#d7e1da}
+.mw-interior header{display:grid;gap:6px;max-width:760px;margin-bottom:17px}
+.mw-interior header .mw-kicker{color:#3c6554;font-size:.9rem;letter-spacing:0;font-weight:700}
+.mw-interior header h1{margin:0;line-height:1.22;font-size:clamp(24px,4vw,38px)}
+.mw-interior header p{margin:0;color:var(--mi-subtle);line-height:1.65}
+.mw-interior .mi-steps{list-style:none;display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:0;margin:0 0 12px;color:var(--mi-subtle);font-size:.875rem}
+.mw-interior .mi-steps li{padding:4px 9px;border:1px solid transparent;border-radius:7px}
+.mw-interior .mi-steps [aria-current=step]{color:#184c3c;background:#e9f2ed;border-color:#d3e6db;font-weight:700}
+.mw-interior .mi-steps li[data-done=true]{color:#2a6754}
+.mw-interior .mi-layout{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(245px,1fr);gap:14px;align-items:start}
+.mi-card,.mi-rail{background:#fffcf6;border:1px solid var(--mi-stroke);border-radius:13px;min-width:0;padding:clamp(14px,3vw,24px)}
+.mi-card h2,.mi-rail h2{font-size:clamp(17px,2.5vw,22px);margin:0 0 7px;line-height:1.38}
+.mi-card p,.mi-rail p{line-height:1.6;margin:0 0 14px;color:var(--mi-subtle)}
+.mi-card .mi-primary{background:var(--mi-accent)!important;color:#fff!important;border:1px solid var(--mi-accent)!important;font-weight:700;min-height:44px}
+.mi-card .mi-secondary,.mi-rail button{font-weight:600;min-height:41px}
+.mi-card :is(button,select):focus-visible,.mi-rail button:focus-visible{outline:2px solid #2b6652;outline-offset:2px}
+.mi-rail h2{font-size:1rem;display:flex;align-items:center}
+.mi-rail p{font-size:.91rem}
+.mi-rail .row{margin-top:12px}
+.mi-card .mi-status{font-size:.9rem;font-weight:600;line-height:1.55;overflow-wrap:anywhere;color:#33594a;margin:14px 0 0}
+.mi-card .mi-status[data-alert=true]{color:#963923}
+.mi-card .mi-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-block:13px}
+.mi-card .mi-fields label{display:grid;font-weight:600;gap:5px}
+.mi-card .mi-fields select{width:100%}
+.mi-card details{font-size:.91rem;margin-bottom:14px}
+.mi-card figure{margin:0;padding:0;min-width:0}
+.mi-card figure figcaption{font-size:.85rem;color:var(--mi-subtle);margin:6px 0}
+.mi-card figure img{display:block;width:100%;max-height:420px;object-fit:contain;background:#eef1eb;border:1px solid var(--mi-stroke);border-radius:8px;aspect-ratio:4/3}
+.mi-card .mi-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.mi-card .mi-consent{padding:12px;border-radius:8px;background:#f7ecde;border:1px solid #e7cbae}
+.mi-card .mi-result-note{padding:8px 0;font-size:.91rem;color:#674934}
+@media(max-width:720px){.mw-interior .mi-layout{grid-template-columns:1fr}.mi-card .mi-fields{grid-template-columns:1fr 1fr}}
+@media(max-width:400px){.mi-card .mi-fields{grid-template-columns:1fr}.mi-card .mi-compare{grid-template-columns:1fr}.mw-interior .mi-steps{gap:2px}.mw-interior .mi-steps li{padding-inline:5px}}
+
+.mi-ack{display:flex;align-items:flex-start;gap:.5em;line-height:1.5;color:#573b21}
+.mi-ack input{margin-top:.25em;inline-size:17px;block-size:17px;flex:none}
+.mi-card .mi-primary:disabled{opacity:.55;cursor:not-allowed}

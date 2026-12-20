@@ -173,7 +173,7 @@
  function showAccount(ok){
    if(typeof ok.token!=='string'||!ok.token||!['owner','engineer'].includes(ok.who?.role))throw Error('Invalid signed-in response');
    access=ok.token;owner=ok.who.role==='owner';get('person').textContent=ok.who.name+' · '+(owner?'مالك':'مهندس');
-   get('heading').textContent=ownerEntry?'مساحة المالك':'مساحة العمل';get('workspace-title').textContent='حسابك';
+   get('owner-intro').hidden=!ownerEntry;get('heading').textContent=ownerEntry?'مساحة المالك':signInTitle;get('workspace-title').textContent='حسابك';
    get('scope').textContent=owner?'الرندرات الخاصة للعرض والتنزيل. التعديل والنشر في تبويب STEP منفصل.':'بتشوف ملفاتك ورندراتك بس. المالك يقدر يراجعها.';
    get('more-projects').hidden=true;get('upload').hidden=true;nav.start('home');switchView(null);
    get('unified-tabs').hidden=false;get('signin').hidden=true;get('work').hidden=false;document.body.classList.remove('gated');msg('');

@@ -5,6 +5,16 @@
  const apiOrigin='https://mihwar-engineers-staging.onrender.com', get=x=>document.getElementById(x);
  let designBoot=false,access=null,owner=false,shown=null,epoch=0,projectPage=null,draftPage=null,revisionCount=0,stepEnabled=false,stepFull=false,stepSeq=0,activeTile=null;
  const signInTitle=ownerEntry?'دخول المالك':'دخول المهندسين';
+ const marker='mihwar_owner_device_v1', cookiePath=location.pathname.replace(/index\.html$/,'').replace(/\/?$/,'/'), flowKey='mihwar.owner.handoff.v1', canonical=new URL(location.pathname+location.search,location.origin);
+ const unpadded=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+ const random=()=>unpadded(crypto.getRandomValues(new Uint8Array(32))), valid=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{43}$/.test(s);
+ const stay=get('stay-device');let deviceEnabled=false,activeDevice=false;
+ const marked=()=>document.cookie.split(';').some(v=>v.trim()===marker+'=yes');
+ const mark=enabled=>{try{document.cookie=`${marker}=${enabled?'yes':''}; Max-Age=${enabled?604800:0}; Path=${cookiePath}; Secure; SameSite=Lax`;}catch{}};
+ function canRemember(){if(!ownerEntry||!stay||!window.crypto?.subtle)return false;try{void sessionStorage.length;return navigator.cookieEnabled;}catch{return false;}}
+ async function handshake(){const verifier=random(),state=random();const challenge=unpadded(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));sessionStorage.setItem(flowKey,JSON.stringify({state,verifier,created:Date.now()}));return {state,challenge};}
+ function consumeFlow(){try{const x=JSON.parse(sessionStorage.getItem(flowKey)||'null');sessionStorage.removeItem(flowKey);return x;}catch{return null;}}
+ const bridge=ticket=>{if(!valid(ticket))throw Error('missing handoff');location.replace(apiOrigin+'/remember/bridge#ticket='+ticket);};
  if(ownerEntry){document.title='محور | دخول المالك';get('heading').textContent=signInTitle;get('login-title').textContent='تسجيل الدخول — حساب المالك';get('role-entry').textContent='دخول المهندسين';get('role-entry').href='./';}
  const names={step:'draft.step',layout:'draft.json',preview:'draft.glb',render:'render.png'};
  const labels={step:'STEP',layout:'JSON',preview:'GLB',render:'صورة رندر PNG'};
@@ -17,7 +27,7 @@
  const param=c=>c?'?after='+id(c):'';
  function clearPreview(){if(shown)URL.revokeObjectURL(shown);shown=null;get('render-preview').removeAttribute('src');get('preview-figure').hidden=true;get('preview-help').hidden=false;}
  function reset(){document.body.classList.add('gated');clearSectionFrames();startController?.reset();stepFlow?.close();document.body.classList.remove('section-open');if(designBoot){get('design-work').hidden=true;location.replace(location.href);return;}access=null;owner=false;stepEnabled=false;get('unified-tabs').hidden=true;switchView(null);epoch++;projectPage=null;draftPage=null;clearPreview();get('file').value='';get('login').reset();get('heading').textContent=signInTitle;get('signin').hidden=false;get('work').hidden=true;get('projects').replaceChildren();get('versions').replaceChildren();}
- function error(e,fallback){if(e.status===401||e.status===403){reset();msg('الدخول غير متاح أو الصلاحية اتوقفت.');}else if(e.code==='owner_confirmation_required')msg('تعذّر التحقق من عضوية المالك. ما اتغيرتش أي صلاحيات.');else if(e.code==='owner_file_unavailable')msg('الملف مش متاح لحساب المالك. لو نسخة قديمة من غير إذن، صلاحيتها ما اتغيرتش.');else msg(fallback);}
+ function error(e,fallback){if(e.status===401&&activeDevice&&marked()){access=null;location.replace(canonical.href);}else if(e.status===401||e.status===403){activeDevice=false;mark(false);reset();msg('الدخول غير متاح أو الصلاحية اتوقفت.');}else if(e.code==='owner_confirmation_required')msg('تعذّر التحقق من عضوية المالك. ما اتغيرتش أي صلاحيات.');else if(e.code==='owner_file_unavailable')msg('الملف مش متاح لحساب المالك. لو نسخة قديمة من غير إذن، صلاحيتها ما اتغيرتش.');else msg(fallback);}
  function addProjects(items){for(const p of items){const o=document.createElement('option');o.value=p.projectId;o.textContent=p.title+(owner?' · '+p.owner:'');get('projects').append(o);}}
  function downloadPath(project,file){return '/api'+(owner?'/owner':'')+'/download/'+id(project)+'/'+id(file);}
  async function view(project,item,preview){
@@ -144,31 +154,66 @@
    }catch(e){if(my===stepSeq&&token===access)error(e,'مشروعات STEP مش متاحة دلوقتي.');}
  };
  get('render-preview').onerror=()=>{if(!shown)return;clearPreview();msg('تعذّر عرض الصورة.');};
- get('login').onsubmit=async e=>{
-  e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;msg('جاري تسجيل الدخول…');
-  const data=JSON.stringify({email:f.elements.email.value,password:f.elements.password.value});f.elements.password.value='';
-  try{
-   const ok=await (await request('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:data})).json();
-   if(ownerEntry&&ok.who?.role!=='owner'){
-     if(typeof ok.token==='string'&&ok.token)try{await request('/api/logout',{method:'POST',headers:{Authorization:'Bearer '+ok.token}});}catch{}
-     reset();msg('الحساب ده مش حساب المالك. استخدم دخول المهندسين.');return;
-   }
-   access=ok.token;
-   owner=ok.who.role==='owner';get('person').textContent=ok.who.name+' · '+(owner?'مالك':'مهندس');
+ function showAccount(ok){
+   if(typeof ok.token!=='string'||!ok.token||!['owner','engineer'].includes(ok.who?.role))throw Error('Invalid signed-in response');
+   access=ok.token;owner=ok.who.role==='owner';get('person').textContent=ok.who.name+' · '+(owner?'مالك':'مهندس');
    get('heading').textContent=ownerEntry?'مساحة المالك':'مساحة العمل';get('workspace-title').textContent='حسابك';
    get('scope').textContent=owner?'الرندرات الخاصة للعرض والتنزيل. التعديل والنشر في تبويب STEP منفصل.':'بتشوف ملفاتك ورندراتك بس. المالك يقدر يراجعها.';
    get('more-projects').hidden=true;get('upload').hidden=true;switchView(null);
    get('unified-tabs').hidden=false;get('signin').hidden=true;get('work').hidden=false;document.body.classList.remove('gated');msg('');
-  }catch(e){reset();error(e,'تعذّر فتح مساحة العمل.');}finally{b.disabled=false;}
+ }
+ const authPost=async(path,data)=>(await request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json();
+ get('login').onsubmit=async e=>{
+   e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;msg('جاري تسجيل الدخول…');
+   const data={email:f.elements.email.value,password:f.elements.password.value},wanted=deviceEnabled&&f.elements.stay?.checked===true;f.elements.password.value='';
+   try{
+    const ok=await authPost('/api/login',data);
+    if(ownerEntry&&ok.who?.role!=='owner'){
+      if(typeof ok.token==='string'&&ok.token)try{await request('/api/logout',{method:'POST',headers:{Authorization:'Bearer '+ok.token}});}catch{}
+      reset();msg('الحساب ده مش حساب المالك. استخدم دخول المهندسين.');return;
+    }
+    if(wanted&&ok.who.role==='owner'){
+     access=ok.token;
+     try{const {ticket}=await authPost('/api/remember/enable',await handshake());mark(true);if(!marked())throw Error('Device marker unavailable');msg('جاري حفظ الدخول على الجهاز…');bridge(ticket);return;}
+     catch{consumeFlow();mark(false);showAccount(ok);msg('سجّلنا الدخول، لكن تعذّر حفظه على الجهاز.');return;}
+    }
+    showAccount(ok);
+   }catch(e){reset();error(e,'تعذّر فتح مساحة العمل.');}finally{b.disabled=false;}
  };
+ let resumeBusy=false;
+ async function bootDevice(){
+  if(!canRemember())return;
+  try{
+   let h=new URLSearchParams(location.hash.slice(1));const outcome=h.get('mihwar_device');
+   if(outcome){history.replaceState(null,'',canonical.href);const f=consumeFlow();
+    if(outcome==='closed'||outcome==='close-retry'){mark(false);msg(outcome==='closed'?'تم تسجيل الخروج.':'تم الخروج على الجهاز، لكن تعذّر تأكيد إلغاء الجلسة عند الخدمة.');}
+    else if(outcome==='ready'&&f?.state===h.get('state')&&valid(h.get('code'))&&valid(f.verifier)&&Date.now()-f.created<120_000){
+     msg('جاري استعادة الدخول المحفوظ…');
+     try{const ok=await authPost('/api/remember/redeem',{code:h.get('code'),verifier:f.verifier});if(ok.who?.role!=='owner')throw Error();activeDevice=true;showAccount(ok);}
+     catch(e){if(e.status===401||e.status===403)mark(false);msg('تعذّر استعادة الدخول. سجّل دخولك من جديد.');}
+    }else if((outcome==='missing'&&f?.state===h.get('state'))||outcome==='retry'){if(outcome==='missing')mark(false);msg('الدخول المحفوظ غير متاح الآن. سجّل دخولك من جديد.');}
+   }
+   deviceEnabled=(await json('/api/remember/info')).enabled===true;stay.hidden=!deviceEnabled;
+   if(deviceEnabled&&!outcome&&!access&&marked()){
+    resumeBusy=true;get('login').querySelector('button').disabled=true;msg('جاري استعادة الدخول المحفوظ…');
+    const args=new URLSearchParams(await handshake());location.replace(apiOrigin+'/remember/resume?'+args.toString());
+   }
+  }catch{if(resumeBusy){get('login').querySelector('button').disabled=false;msg('تعذّر استعادة الدخول. سجّل دخولك من جديد.');}}
+ }
  get('more-projects').onclick=async e=>{const b=e.currentTarget,token=access;b.disabled=true;try{const next=await json('/api/owner/projects'+param(projectPage));if(token!==access)return;addProjects(next.items);projectPage=next.next;b.hidden=!projectPage;}catch(err){if(token===access)error(err,'تعذّر تحميل باقي المشروعات.');}finally{b.disabled=false;}};
  get('more-versions').onclick=async e=>{const b=e.currentTarget,seq=epoch;b.disabled=true;try{await revisions(true);}catch(err){if(seq===epoch)error(err,'تعذّر تحميل باقي الملفات.');}finally{b.disabled=false;}};
  get('projects').onchange=()=>revisions().catch(e=>error(e,'تعذّر فتح المسودة.'));
- get('logout').onclick=async()=>{try{await request('/api/logout',{method:'POST'});}catch{}finally{reset();msg('تم تسجيل الخروج.');}};
+ get('logout').onclick=async e=>{
+  const b=e.currentTarget;b.disabled=true;mark(false);const saved=activeDevice;let warning=false;
+  try{const out=await authPost('/api/logout',{});if(out.ticket){bridge(out.ticket);return;}warning=out.ok===false;}
+  catch{warning=saved;}
+  activeDevice=false;reset();b.disabled=false;msg(warning?'تم الخروج على الجهاز، لكن تعذّر تأكيد إلغاء الجلسة عند الخدمة.':'تم تسجيل الخروج.');
+ };
  get('upload').onsubmit=async e=>{
   e.preventDefault();const f=get('file').files[0],b=e.currentTarget.querySelector('button'),project=selected(),token=access;
   if(!f||!project||owner)return;b.disabled=true;msg('جاري حفظ النسخة الخاصة…');
   try{await request('/api/projects/'+id(project)+'/upload?kind='+id(get('kind').value),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f});if(token!==access)return;get('file').value='';msg('اتحفظت نسخة خاصة.');if(project===selected())await revisions();}
   catch(err){if(token===access)error(err,err.status===415?'استخدم PNG عادي (RGB أو RGBA، ‏8 بت)، بحد أقصى 12 ميجابايت.':err.status===413?'حجم الملف أكبر من المسموح.':'الحفظ ما تمّش.');}finally{b.disabled=false;}
  };
+ if(ownerEntry)void bootDevice();
 })();

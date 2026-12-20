@@ -1,14 +1,16 @@
 (()=>{'use strict';
-const FORMAT='mihwar-kitchen-layout',V=1,max=500,plain=x=>x&&typeof x==='object'&&!Array.isArray(x),bounded=(x,a,b)=>Number.isFinite(x)&&x>=a&&x<=b,whole=(x,a,b)=>Number.isInteger(x)&&bounded(x,a,b);
+const FORMAT='mihwar-kitchen-layout',max=500,plain=x=>x&&typeof x==='object'&&!Array.isArray(x),bounded=(x,a,b)=>Number.isFinite(x)&&x>=a&&x<=b,whole=(x,a,b)=>Number.isInteger(x)&&bounded(x,a,b);
 const fail=t=>{throw Error(t);};
 function cfg({q,Room,M,groups,ranges,definition}){
  const categories=new Map(Object.entries(groups).flatMap(([g,ids])=>ids.map(id=>[id,g]))),sheets=new Set(Array.from(q('pilotSheetSize').options,o=>o.value));
- const coord=x=>bounded(x,0,12000);
- const record=(room,units,view)=>({format:FORMAT,version:V,unitsOfMeasure:'mm',room,units:units.map(({id,stock,w,d,h,x,z,y,yaw})=>({id,stock,w,d,h,x,z,y,yaw})),view});
+ const coord=x=>bounded(x,-12000,12000);
+ const record=(room,units,view)=>({format:FORMAT,version:room.survey||!Number.isInteger(room.height)||room.points.some(p=>p.some(x=>x<0))?2:1,unitsOfMeasure:'mm',room,units:units.map(({id,stock,w,d,h,x,z,y,yaw})=>({id,stock,w,d,h,x,z,y,yaw})),view});
  function read(doc){
-  if(!plain(doc)||doc.format!==FORMAT||doc.version!==V||doc.unitsOfMeasure!=='mm')fail('اختار ملف بلان محفوظ من محور بالإصدار المدعوم.');
+  if(!plain(doc)||doc.format!==FORMAT||![1,2].includes(doc.version)||doc.unitsOfMeasure!=='mm')fail('اختار ملف بلان محفوظ من محور بالإصدار المدعوم.');
   const r=doc.room;if(!plain(r)||!Array.isArray(r.points)||!Array.isArray(r.columns)||r.points.length>24||r.columns.length>12||r.points.some(p=>!Array.isArray(p)||p.length!==2||!p.every(coord))||r.columns.some(c=>!plain(c)||![c.x,c.z,c.fx,c.fz,c.y].every(coord)))fail('إحداثيات البلان أو الأعمدة مش صالحة.');
   const room=Room.validate(r.points.map(([x,z])=>[x,z]),r.height,r.columns.map(({x,z,fx,fz,y})=>({x,z,fx,fz,y})));
+  if(r.survey){if(doc.version!==2)fail('الملف لا يدعم سجل رفع المقاس ده.');const s=window.MihwarSite.read(r.survey);if(!window.MihwarSite.matches(s,room.points.map(([x,y])=>({x,y})),room.height))fail('رفع المقاس لا يطابق محيط البلان أو الارتفاع.');room.survey=s;}
+  else if(doc.version===1&&(!Number.isInteger(r.height)||r.points.some(p=>p.some(x=>x<0))))fail('صيغة ملف البلان القديم لا تدعم المقاسات دي.');
   if(!Array.isArray(doc.units)||doc.units.length>max)fail(`القائمة لازم تكون فيها ${max} وحدة أو أقل.`);
   const nums=new Set(),units=[];
   for(const [i,o] of doc.units.entries()){

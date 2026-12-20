@@ -39,3 +39,8 @@ body.gated #signin{width:min(100%,400px);margin:5vh auto 20px;padding:26px 24px;
 #login .stay-device{display:flex;align-items:flex-start;gap:.55rem;text-align:start;padding:7px 3px;color:#35483e;line-height:1.42;font-weight:650}
 #login .stay-device input{inline-size:19px;block-size:19px;min-width:19px;flex:none;padding:0;margin:2px 0 0;accent-color:#285742}
 #login .stay-device small{display:block;color:#59605a;font-size:.76rem;font-weight:450;margin-top:.16rem}
+
+.step-grant[hidden]{display:none}
+.step-grant{padding:.7rem .85rem;margin:.35rem 0 .75rem;border:1px solid #b5c6bc;border-radius:10px;background:#f0f6f0}
+.step-grant h3,.step-grant p{margin:.25rem 0 .45rem}
+.step-grant button{font-weight:650}

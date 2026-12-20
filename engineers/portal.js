@@ -143,10 +143,10 @@
    try{
     const state=await json('/api/projects');if(my!==stepSeq||token!==access)return;
     stepEnabled=state.stepOverview===true;stepFull=stepEnabled&&state.stepWorkspace===true;
-    if(resuming&&stepFull&&owner){get('step-tools').hidden=false;return;}
+    if(resuming&&stepFull){get('step-tools').hidden=false;return;}
     if(resuming)stepFlow?.close();
     if(!stepEnabled){get('step-status').textContent=owner?'الأداة مش مفعّلة للحساب ده في المعاينة.':'الأيقونة ظاهرة، لكن التعديل والنشر بـ STEP مش مفعّلين لحسابك في المعاينة.';return;}
-    if(stepFull&&stepFlow){await stepFlow.show();return;}
+    if(stepFull&&stepFlow){await stepFlow.show({engineer:!owner,canManage:owner&&state.stepManageEngineer===true});return;}
     const x=await json('/api/owner/step/overview');if(my!==stepSeq||token!==access)return;
     get('step-status').textContent=x.mode==='fixture'?'معاينة محلية ببيانات تجريبية. مش متصلة بالموقع القديم.':x.projects.length?'':'مفيش مشروعات متاحة.';
     const statuses={open:'مفتوح',locked:'مقفول',unknown:'الحالة مش متاحة'};

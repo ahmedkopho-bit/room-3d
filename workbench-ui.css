@@ -1,10 +1,4 @@
 /* Shared Arabic workbench controls. */
-.mw-line-icon{display:inline-block;width:1.15em;height:1.15em;flex:none;vertical-align:-.25em;margin-inline-end:.45em}
-.mw-tool-icon{display:grid;place-items:center;width:54px;height:54px;border-radius:12px;color:#1f5546;background:#e7f0eb;border:1px solid #d3e3da}
-.mw-tool-icon .mw-line-icon{width:29px;height:29px;margin:0}
-#unified-tabs .mw-tool-icon{margin:0 auto 7px}
-#unified-tabs :is(button,a):hover .mw-tool-icon,#unified-tabs :is(button,a):focus-visible .mw-tool-icon{border-color:#417e67;background:#dcebe3}
-[data-mw-icon] .mw-line-icon{margin-inline-end:.38em}
 .mw-file-control{display:inline-flex;align-items:center;flex-wrap:wrap;gap:5px 9px;max-width:100%;vertical-align:middle}
 .mw-file-control [hidden]{display:none!important}
 .mw-file-control .mw-file-trigger{max-width:100%;line-height:1.35;text-align:start;white-space:normal}

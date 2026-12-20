@@ -30,5 +30,7 @@
  for(const [id,name] of Object.entries(tiles)){const s=document.getElementById(id)?.querySelector('.legacy-tool-icon');if(s){s.replaceChildren(graphic(name));s.className='mw-tool-icon';}}
  for(const n of document.querySelectorAll('[data-mw-icon]')){const s=graphic(n.dataset.mwIcon);if(s)n.prepend(s);}
  for(const n of document.querySelectorAll('input[data-mw-local-file]'))if(Object.hasOwn(names,n.id))localPicker(n.id);
+ const studioState=document.getElementById('t4st'),studioEcho=document.getElementById('t4quick-status');
+ if(studioState&&studioEcho){studioState.setAttribute('role','status');new MutationObserver(()=>{studioEcho.textContent=studioState.textContent;studioEcho.hidden=!studioEcho.textContent.trim();}).observe(studioState,{childList:true,subtree:true,characterData:true});}
  window.MihwarWorkbenchUi=Object.freeze({graphic});
 })();

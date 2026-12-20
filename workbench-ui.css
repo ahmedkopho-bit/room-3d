@@ -47,3 +47,11 @@
 .mi-ack{display:flex;align-items:flex-start;gap:.5em;line-height:1.5;color:#573b21}
 .mi-ack input{margin-top:.25em;inline-size:17px;block-size:17px;flex:none}
 .mi-card .mi-primary:disabled{opacity:.55;cursor:not-allowed}
+
+.mw-quick-action{background:#255648!important;color:#fff!important;border-color:#255648!important;font-weight:700}
+.mi-wait{line-height:1.55;font-size:.89rem;color:#355f51;font-weight:600}
+.mi-card .mi-consent{margin-bottom:9px}
+
+#t4 #t4aiup{background:#f9f5ee;color:#244f40;border-color:#a7bcb3}
+#t4 #t4aiup:hover{background:#e8f1ec}
+.mi-consent p+p{margin-top:.4rem}

@@ -5,6 +5,7 @@ const svg=$('rpSketch'), inputs=$('rpCorners'), shape=$('rpShape'), count=$('rpC
 const mm=n=>new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(n);
 const EPS=1e-7;
 const surveyView=!!$('rpStandalone')&&new URLSearchParams(location.search).get('survey')==='1';
+if(surveyView&&window.top===window.self&&new URLSearchParams(location.search).get('measure')!=='done'){location.replace('engineers/?section=survey');return;}
 let site=[],siteBound=null;
 const orient=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
 const on=(a,b,c)=>Math.abs(orient(a,b,c))<EPS&&c.x>=Math.min(a.x,b.x)-EPS&&c.x<=Math.max(a.x,b.x)+EPS&&c.y>=Math.min(a.y,b.y)-EPS&&c.y<=Math.max(a.y,b.y)+EPS;

@@ -44,3 +44,5 @@ body.gated #signin{width:min(100%,400px);margin:5vh auto 20px;padding:26px 24px;
 .step-grant{padding:.7rem .85rem;margin:.35rem 0 .75rem;border:1px solid #b5c6bc;border-radius:10px;background:#f0f6f0}
 .step-grant h3,.step-grant p{margin:.25rem 0 .45rem}
 .step-grant button{font-weight:650}
+
+.step-publish-footer{margin-top:.8rem;padding:1rem;border:1px solid #c4d4c7;border-radius:12px;background:#f4f8f2;display:grid;gap:.55rem;justify-items:start}.step-publish-footer[hidden]{display:none}.step-publish-footer p{margin:0}.step-publish-footer>button,#step-publish-review button{min-height:44px}.step-publish-footer>#step-publish-review{box-sizing:border-box;width:100%}.step-client-link{display:grid;gap:.5rem}.step-client-link input{box-sizing:border-box;width:100%;min-width:0;border:1px solid #c5aa84;padding:.45rem;border-radius:.4rem;direction:ltr}.step-client-link .step-actions{margin:0}.step-review .step-publish-footer button{margin:0}.step-publish-footer:has(#step-publish-review[hidden]){position:sticky;bottom:0;z-index:2;box-shadow:0 -4px 16px #3d53401a}.step-publish-footer #step-publish-status:empty{display:none}

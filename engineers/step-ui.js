@@ -1,13 +1,13 @@
 'use strict';
-window.mihwarStepUI=({get,request,json,onEditor})=>{
+window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
  const ownerRoute='/api/owner/step/workspace',engineerRoute='/api/engineer/step/workspace',grantRoute='/api/owner/step/engineer-access';let route=ownerRoute;const top=()=>get('step-tools');const slot=()=>get('step-frame-slot');const note=()=>get('step-status');const review=()=>get('step-publish-review');const footer=()=>get('step-publish-footer');
- let epoch=0,frame=null,editorOrigin=null,ready=null,current=null,editorReady=false,busy=false;const commands=new Map();let seq=0;
+ let allowRender=false;let epoch=0,frame=null,editorOrigin=null,ready=null,current=null,editorReady=false,busy=false;const commands=new Map();let seq=0;
  const body=(method,value)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
  const send=(path,method,value)=>request(path,body(method,value)).then(r=>r.json());
  const set=s=>{note().textContent=s;const bottom=get('step-publish-status');if(bottom)bottom.textContent=s;};
  const encode=value=>{const bytes=new Uint8Array(value);let out='';for(let p=0;p<bytes.length;p+=0x6000)out+=btoa(String.fromCharCode(...bytes.subarray(p,p+0x6000)));return out;};
  const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
- const actionButtons=on=>{on=on&&!busy;const hasLink=!!clientUrl(current),canCheck=!busy&&hasLink;get('step-save').disabled=!on||!!current?.pending;get('step-prepare').disabled=!on&&!canCheck;const bottom=get('step-prepare-bottom');if(bottom){bottom.disabled=!on&&!canCheck;bottom.textContent=hasLink?'اعرض رابط العميل':'نشر رابط للعميل';get('step-publish-help').hidden=hasLink;}};
+ const actionButtons=on=>{on=on&&!busy;const hasLink=!!clientUrl(current),canCheck=!busy&&hasLink;get('step-save').disabled=!on||!!current?.pending;for(const id of ['step-render','step-render-bottom']){const b=get(id);b.hidden=!allowRender;b.disabled=!on;}get('step-prepare').disabled=!on&&!canCheck;const bottom=get('step-prepare-bottom');if(bottom){bottom.disabled=!on&&!canCheck;bottom.textContent=hasLink?'اعرض رابط العميل':'نشر رابط للعميل';get('step-publish-help').hidden=hasLink;}};
  function unmount(){for(const p of commands.values()){clearTimeout(p.timer);p.reject(Error('closed'));}commands.clear();frame=null;ready=null;current=null;editorReady=false;busy=false;slot().replaceChildren();slot().hidden=true;slot().inert=false;note().removeAttribute('aria-live');if(footer())footer().hidden=true;actionButtons(false);review().hidden=true;review().replaceChildren();}
  function close(){epoch++;unmount();top().hidden=true;get('step-engineer-access').hidden=true;}
  function checkOrigin(value){const proven=new URL(value);if(proven.origin!==value||proven.origin===location.origin)throw Error('invalid editor origin');if(proven.protocol!=='https:'&&!(location.hostname==='127.0.0.1'&&proven.hostname==='127.0.0.1'&&proven.protocol==='http:'))throw Error('invalid editor origin');return proven.origin;}
@@ -47,7 +47,7 @@ window.mihwarStepUI=({get,request,json,onEditor})=>{
  async function list(preserve=false){const run=epoch,d=await json(route);if(run!==epoch)return;editorOrigin=checkOrigin(d.editorOrigin);top().hidden=false;get('step-list').replaceChildren();const labels={open:'مفتوح',locked:'مقفول',unknown:'الحالة غير متاحة',published:'تم الإرسال للنشر',publishing:'حالة النشر قيد المراجعة',draft:'مسودة خاصة'};
   for(const x of d.rooms||[]){const li=line(x.label+' · '+(labels[x.state]||labels.unknown));li.append(button('أرفق STEP للتعديل',()=>editor(null,x.label)));}
   if(!Array.isArray(d.rooms))line('حالة الروابط القديمة مش متاحة حالياً.');
-  for(const x of d.drafts){const li=line(x.title+' · '+labels[x.state]);const link=x.state==='published'&&displayedLink(x);if(link)li.append(link,document.createTextNode(' '));li.append(button('افتح للتعديل',async()=>{const old=epoch;try{const x2=await json(route+'/drafts/'+x.id);if(old===epoch)editor({...x2,phase:x.state},null);}catch{if(old===epoch)set('المسودة مش متاحة.');}}));}
+  for(const x of d.drafts){const li=line(x.title+' · '+labels[x.state]);const link=x.state==='published'&&displayedLink(x);if(link)li.append(link,document.createTextNode(' '));if(allowRender)li.append(button('إنشاء ريندر خاص',()=>openPrivateRender?.('stp-'+x.id)));li.append(button('افتح للتعديل',async()=>{const old=epoch;try{const x2=await json(route+'/drafts/'+x.id);if(old===epoch)editor({...x2,phase:x.state},null);}catch{if(old===epoch)set('المسودة مش متاحة.');}}));}
   if(!preserve)set(d.fixture?'نسخة اختبار محلية. مفيش نشر على الإنترنت.':'اختار مشروع أو افتح محرر STEP.');return d;
  }
  async function save(){const active=current,run=epoch;const x=await command('snapshot');if(run!==epoch)throw Error('closed');
@@ -68,6 +68,14 @@ window.mihwarStepUI=({get,request,json,onEditor})=>{
   return 'ما اتأكدناش من تجهيز معاينة النشر. افتح أحدث نسخة قبل المحاولة.';
  };
  get('step-new').onclick=()=>editor(null,null);
+ const privateRender=async()=>{
+  const run=epoch;if(!allowRender||!editorReady||busy)return;
+  if(current?.id){openPrivateRender?.('stp-'+current.id);return;}
+  busy=true;actionButtons(false);set('جاري حفظ ملف STEP الخاص قبل فتح استوديو الرندر…');
+  try{const saved=await save();if(run===epoch)openPrivateRender?.('stp-'+saved.id);}
+  catch(e){if(run===epoch)set(explain(e));}finally{if(run===epoch){busy=false;actionButtons(true);}}
+ };
+ for(const id of ['step-render','step-render-bottom'])get(id).onclick=privateRender;
  get('step-save').onclick=async()=>{const run=epoch;actionButtons(false);review().hidden=true;try{await save();if(run!==epoch)return;await list(true);if(run!==epoch)return;if(clientUrl(current))showClient(current,{pending:false,scroll:false});set('المسودة اتحفظت بشكل خاص.');}catch(e){if(run===epoch)set(explain(e));}finally{if(run===epoch)actionButtons(true);}};
  const prepare=async()=>{
   const run=epoch;if(!frame||slot().inert||busy)return;
@@ -101,5 +109,5 @@ window.mihwarStepUI=({get,request,json,onEditor})=>{
   }catch(e){if(run===epoch)set(explain(e));}finally{if(run===epoch&&!reviewing){busy=false;slot().inert=false;actionButtons(true);}}
  };
  get('step-prepare').onclick=prepare;const bottom=get('step-prepare-bottom');if(bottom)bottom.onclick=prepare;
- return {close,presentEditor(on){if(!frame)return;slot().hidden=!on;if(on)note().setAttribute('aria-live','off');else note().removeAttribute('aria-live');if(footer())footer().hidden=!on;if(!on&&!busy){review().hidden=true;slot().inert=false;}actionButtons(on&&!slot().inert&&editorReady);},async show({engineer=false,canManage=false}={}){route=engineer?engineerRoute:ownerRoute;try{await list();await manageGrant(canManage);}catch{set('مشروعات STEP مش متاحة دلوقتي.');}},async openLocalStep(source){if(!(source?.buffer instanceof ArrayBuffer)||source.buffer.byteLength<1||source.buffer.byteLength>12000000||typeof source.name!=='string'||source.name.length>150||!source.name.endsWith('.step'))throw Error('source');const run=epoch;route=ownerRoute;await list();if(run!==epoch)return;return editor(null,null,source);}};
+ return {close,presentEditor(on){if(!frame)return;slot().hidden=!on;if(on)note().setAttribute('aria-live','off');else note().removeAttribute('aria-live');if(footer())footer().hidden=!on;if(!on&&!busy){review().hidden=true;slot().inert=false;}actionButtons(on&&!slot().inert&&editorReady);},async show({engineer=false,canManage=false,privateRender=false}={}){allowRender=privateRender;route=engineer?engineerRoute:ownerRoute;try{await list();await manageGrant(canManage);}catch{set('مشروعات STEP مش متاحة دلوقتي.');}},async openLocalStep(source){if(!(source?.buffer instanceof ArrayBuffer)||source.buffer.byteLength<1||source.buffer.byteLength>12000000||typeof source.name!=='string'||source.name.length>150||!source.name.endsWith('.step'))throw Error('source');const run=epoch;route=ownerRoute;await list();if(run!==epoch)return;return editor(null,null,source);}};
 };

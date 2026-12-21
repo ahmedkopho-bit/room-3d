@@ -6,7 +6,7 @@ const names={},defaults={},categories={};for(const [key,c] of Object.entries(cat
 let category=catKey;
 function tab(key){category=key;$('kpCategoryTitle').textContent=catalog[key].title;$('kpType').replaceChildren();for(const [label,items] of catalog[key].groups){const group=document.createElement('optgroup');group.label=label;for(const [id,label] of items)group.append(new Option(label,id));$('kpType').append(group);}document.querySelectorAll('[data-kp-cat]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kpCat===key)));preset();}
 const ids=['kpWidth','kpDepth','kpHeight','kpBottom'];const read=id=>$(id).value.trim()===''?NaN:Number($(id).value);
-const fmt=n=>n.toLocaleString('en-US',{maximumFractionDigits:1});const EPS=1e-7;const roomState=()=>root.roomPlanSnapshot();
+const fmt=n=>n.toLocaleString('en-US',{maximumFractionDigits:2});const EPS=1e-7;const roomState=()=>root.roomPlanSnapshot();
 let placed=[],bound=null,editing=-1;
 const Site=window.MihwarSite;
 const canPlace=g=>!g.error&&(Site?Site.axisAligned(g.p):roomState().shape!=='custom');
@@ -91,15 +91,9 @@ function edit(i){editing=i;$('kpCancel').hidden=i<0;$('kpAdd').textContent=i<0?'
 function preset(){ids.forEach((id,i)=>$(id).value=defaults[$('kpType').value][i]);setError('');}
 $('kpType').addEventListener('change',preset);$('kpWall').addEventListener('change',render);$('kpSiteWall')?.addEventListener('change',render);$('kpCancel').onclick=()=>{edit(-1);preset();};
 $('kpClear').onclick=async()=>{const note='مسح توزيع الأثاث الحالي والبدء من جديد؟';if(!(Site?await Site.approve(note):confirm(note)))return;placed=[];bound=null;edit(-1);render();};
-$('kpForm').addEventListener('submit',ev=>{ev.preventDefault();const {room:g,siteStale}=roomState();if(!canPlace(g)||siteStale||bound&&bound!==signature(g)){setError('راجع مقاسات الغرفة أو احفظ التوزيع القديم قبل تغيير البلان.');return;}if(placed.length>=48&&editing<0){setError('الحد الأقصى ٤٨ وحدة في التوزيع.');return;}const [w,d,h,b]=ids.map(read);const u={t:$('kpType').value,wall:+$('kpWall').value,o:read('kpOffset'),inset:read('kpInset'),w,d,h,b,...(editing>=0&&placed[editing]?.t===$('kpType').value?{ref:placed[editing].ref}:{})};const error=check(u,g);if(error){setError(error);return;} if(editing<0)placed.push(u);else placed[editing]=u;bound=signature(g);edit(-1);render();});
+$('kpForm').addEventListener('submit',ev=>{ev.preventDefault();const {room:g,siteStale}=roomState();if(!canPlace(g)||siteStale||bound&&bound!==signature(g))return;if(placed.length>=48&&editing<0){setError('الحد الأقصى ٤٨ وحدة في التوزيع.');return;}const [w,d,h,b]=ids.map(read);const u={t:$('kpType').value,wall:+$('kpWall').value,o:read('kpOffset'),inset:read('kpInset'),w,d,h,b,...(editing>=0&&placed[editing]?.t===$('kpType').value?{ref:placed[editing].ref}:{})};const error=check(u,g);if(error){setError(error);return;} if(editing<0)placed.push(u);else placed[editing]=u;bound=signature(g);edit(-1);render();});
 document.querySelectorAll('[data-kp-cat]').forEach(b=>b.onclick=()=>{edit(-1);tab(b.dataset.kpCat);});
 $('kpSave').onclick=()=>{const {room:g,survey,siteStale}=roomState();if(!canPlace(g)||siteStale||bound!==signature(g)||!placed.length)return;const doc={format:survey?'step-tool-furniture-v2':'step-tool-furniture-v1',room:{p:g.p,h:g.h},items:placed,...(survey?{survey}:{})};const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)],{type:'application/json'}));a.href=url;a.download='furniture-layout-mm-reference.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-root.furnitureCapture=()=>{const {room:g,survey,siteStale}=roomState();if(!canPlace(g)||siteStale||(bound&&bound!==signature(g)))return null;return {format:survey?'step-tool-furniture-v2':'step-tool-furniture-v1',room:{p:g.p,h:g.h},items:placed.map(v=>({...v})),...(survey?{survey}:{})};};
-root.furnitureRestore=j=>{if(!j||!['step-tool-furniture-v1','step-tool-furniture-v2'].includes(j.format)||!Array.isArray(j.room?.p)||!Array.isArray(j.items)||j.items.length>48)throw Error('المشروع المحفوظ غير صالح.');
- const validation=Site.read(j.survey||{format:'step-tool-survey-v1',room:{p:j.room.p,h:j.room.h,mode:'custom'},features:[]});
- if(!Site.matches(validation,j.room.p,j.room.h))throw Error('مقاسات المشروع غير متطابقة.');
- const g={p:validation.room.p,h:validation.room.h},good=[];for(const item of j.items){const why=check(item,g,good,-1);if(why)throw Error(why);good.push({...item});}
- root.applySurveyReference(validation);const actual=roomState().room;placed=good;bound=good.length?signature(actual):null;edit(-1);render();};
 let restoreJob=0;
 $('kpLoad').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const job=++restoreJob;try{
  if(f.size>240000)throw Error('ملف الأثاث أكبر من المسموح.');const j=JSON.parse(await f.text());if(job!==restoreJob)return;
@@ -132,7 +126,7 @@ function board(items){
   add(drawerish?'واجهة درج تقديرية':'واجهة باب تقديرية',fronts,u.w-2*gap,(u.h-(fronts+1)*gap)/fronts);
  }
  if(parts.some(p=>!(p.l>0&&p.w>0))){status.textContent='في وحدة لا تقبل السُّمك الحالي. عدّل المقاس أو السُّمك.';status.classList.add('warn');return;}
- for(const [idx,p] of parts.entries()){const row=body.insertRow(),numbers=Array.from({length:p.q},(_,copy)=>'P'+(idx+1)+'-'+(copy+1)).join('، ');for(const value of [numbers,p.name,p.q,fmt(p.l)+' × '+fmt(p.w)])row.insertCell().textContent=value;}
+ for(const p of parts){const row=body.insertRow();for(const value of [p.i+1,p.name,p.q,fmt(p.l)+' × '+fmt(p.w)])row.insertCell().textContent=value;}
  const expanded=parts.flatMap(p=>Array.from({length:p.q},()=>p)).sort((a,b)=>b.w-a.w||b.l-a.l),endX=L-M,endY=W-M;const sheets=[],oversized=[];
  for(const p of expanded){
   if(p.l>L-2*M+EPS||p.w>W-2*M+EPS){oversized.push(p);continue;}

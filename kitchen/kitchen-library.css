@@ -22,3 +22,39 @@
 @media(max-width:650px){.kitchenShell .cadHeader .cadTitleBlock,.kitchenShell .cadHeader .cadHeaderLinks{display:none}.kitchenShell #kpForm .kpFields>label:has(select){grid-column:1/-1}.kitchenShell #kpForm .kpFields select{max-width:100%;width:100%}.kitchenShell .cadViews button{min-height:30px}.kitchenShell :is(.cadKitchenDeck,.cadSelectionDock){max-height:45dvh}}
 @media(max-width:650px){.kitchenShell .cadWithDeck:not(.cadWithPick) :is(#k3Canvas,.cadKitchenViewport figure svg),.kitchenShell .cadWithPick :is(#k3Canvas,.cadKitchenViewport figure svg){height:clamp(120px,20dvh,225px)!important}.kitchenShell .cadToolHead,.kitchenShell .cadDockHead{scroll-margin:5px}.kitchenShell :is(.cadKitchenDeck,.cadSelectionDock){scroll-padding-block-start:46px}}
 @media(min-width:890px){.kitchenShell .cadMainCanvas :is(.cadKitchenDeck,.cadSelectionDock){max-height:min(64dvh,max(140px,calc(100dvh - 190px)))}}
+/* Layout gestures and readable explanations in the existing Kitchen shell. */
+.kitchenShell .cadKitchenViewport{min-width:0}
+#kpDragCatalog{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0;padding:6px;margin-bottom:5px;border:1px solid #dccbb8;border-radius:8px;background:#fff9f0}
+#kpDragCaption{flex:1 0 100%;margin:0;color:#533d2d;font-size:12px}
+#kpDragCatalog button{touch-action:none;cursor:grab;background:#f2e4d5;color:#453029;border:1px solid #d9c5aa;padding:5px 8px;min-height:31px;font-size:12px;line-height:1.4}
+#kpDragCatalog button:active,#kpPlan [data-unit]:active,#kpElevation [data-unit]:active{cursor:grabbing}
+.cadKitchenViewport[data-view="v3"] #kpDragCatalog{display:none}
+:is(#kpPlan,#kpElevation) [data-unit]{touch-action:none;cursor:grab}
+:is(#kpPlan,#kpElevation) [data-handle=w]{cursor:ew-resize}
+:is(#kpPlan,#kpElevation) [data-handle=h]{cursor:ns-resize}
+:is(#kpPlan,#kpElevation) [role=button]:focus-visible{outline:2px solid #216355;stroke-width:3}
+#kpLayoutWarnings,#kpDragStatus,#kpDepthHint,#kbStatus,#pjStatus{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.55}
+#kpDragStatus:not(:empty){padding:5px 8px;background:#e5f3e9;color:#173c2f;border-radius:6px;font-size:13px;margin:5px 0}
+#kpLayoutWarnings:not(:empty){padding:5px 8px;color:#683d1a;background:#f8ebd8;border:1px solid #dec4a2;border-radius:6px;font-size:13px;margin:5px 0}
+#kpDragStatus:empty,#kpLayoutWarnings:empty,#kpDepthHint:empty,.kReviewMode #kpUndo{display:none}
+#kpWarningsList{margin-block:5px;padding-inline-start:22px}
+#kpCornerSideLabel:not([hidden]){display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+#kpBackLabel input{accent-color:#30644e}
+#kbBoard,#projectReview{max-width:100%;min-width:0}
+#kbBoard>p,#projectReview>p{max-height:none!important;overflow:visible!important;text-overflow:clip!important;display:block!important}
+#kbRows [data-layout="draft"] td:last-child{color:#7b461e}
+@media(max-width:650px){#kpDragCatalog{gap:3px;padding:4px}#kpDragCatalog button{font-size:11px;padding:3px 5px;min-height:28px}}
+
+@media(max-width:650px){.kitchenShell .cadKitchenViewport figure svg{height:auto!important;max-height:42dvh;aspect-ratio:4/3}.kitchenShell #kpDragCatalog{margin-bottom:3px}}
+
+.kAllElevations #kpDragCatalog{display:none}
+#kElevationOverview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;min-width:0}
+#kElevationOverview button{touch-action:manipulation;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px;color:#472f22;background:#f7f0e5;border:1px solid #d5c0a8;line-height:1.2;font-size:13px;min-width:0}
+#kElevationOverview button:is(:hover,:focus-visible){background:#eee1cf;outline:2px solid #396752;outline-offset:-2px}
+.kitchenShell .cadKitchenViewport #kElevationOverview svg{pointer-events:none;height:auto!important;max-height:20dvh;aspect-ratio:31/16;width:100%;background:transparent;border:0}
+#kElevationOverviewHint{margin:4px 0;color:#514232;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:650px){#kElevationOverview button{font-size:11px}.kitchenShell .cadKitchenViewport #kElevationOverview svg{max-height:16dvh}}
+
+.cadKitchenViewport[data-view="v3"] #kpDragStatus,.cadKitchenViewport:not([data-view="v3"]) #k3EditStatus,#k3EditStatus:empty{display:none!important}
+#k3EditStatus:not(:empty){max-width:100%;padding:5px 8px;background:#e5f3e9;color:#173c2f;border-radius:6px;font-size:13px;line-height:1.55;white-space:normal;overflow-wrap:anywhere;margin:5px 0}
+#kpDragStatus[data-error="true"],#k3EditStatus[data-error="true"]{background:#fae2dc;color:#852c22}

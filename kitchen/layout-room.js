@@ -12,5 +12,16 @@ if(Math.abs(area)/2<250000)throw Error('مساحة البلان صغيرة جد�
 const footprint=(o,M)=>({...o,...M.footprint(o.w,o.d,o.yaw)});
 function rejects(room,r,others,M){const f=footprint(r,M);if(!fits(f,room.points))return 'الوحدة بتخرج عن حدود البلان.';if(r.y<0||r.y+r.h>room.height+eps)return 'ارتفاع الوحدة يتعدّى ارتفاع الغرفة.';if(room.columns.some(c=>r.y<c.y-eps&&shares(c,f)))return 'الوحدة بتتداخل مع عمود.';if(others.some(o=>r.y<o.y+o.h-eps&&r.y+r.h>o.y+eps&&shares(footprint(o,M),f)))return 'الوحدة بتتداخل مع وحدة ثانية.';return '';}
 function snap(room,o,others,M){let f=footprint(o,M);const all=[{...o}],add=(x,z)=>{if(Math.hypot(x-o.x,z-o.z)<=110)all.push({...o,x,z});};for(const a of others.filter(v=>Math.abs(v.y-o.y)<eps)){const q=footprint(a,M);add(q.x+q.fx,q.z);add(q.x-f.fx,q.z);add(q.x,q.z+q.fz);add(q.x,q.z-f.fz);}for(const [i,a] of room.points.entries()){const b=room.points[(i+1)%room.points.length];if(a[0]===b[0]){add(a[0],o.z);add(a[0]-f.fx,o.z);}if(a[1]===b[1]){add(o.x,a[1]);add(o.x,a[1]-f.fz);}}const valid=all.filter(t=>!rejects(room,t,others,M));const got=all.slice(1).filter(t=>!rejects(room,t,others,M)).sort((a,b)=>Math.hypot(a.x-o.x,a.z-o.z)-Math.hypot(b.x-o.x,b.z-o.z))[0]||valid[0]||o;const reason=rejects(room,got,others,M);return {...got,blocked:!!reason,reason,snap:!reason&&(got.x!==o.x||got.z!==o.z)};}
-window.MihwarRoomPlan=Object.freeze({validate,rejects,snap,inside,fits});
+// Gap is measured to the nearest face; along is measured from the first corner in the listed wall direction.
+function mate(room,o,wall,along,gap,M){
+ const a=room.points[wall],b=room.points[(wall+1)%room.points.length];
+ if(!a||!b||a[0]!==b[0]&&a[1]!==b[1])throw Error('اختار جدار موازي لأحد محوري البلان.');
+ if(![along,gap].every(n=>Number.isInteger(n)&&n>=0&&n<=12000))throw Error('اكتب مسافات صحيحة غير سالبة بالملليمتر.');
+ const s=Math.sign(room.points.reduce((n,p,i)=>{const q=room.points[(i+1)%room.points.length];return n+p[0]*q[1]-q[0]*p[1];},0));
+ const dx=Math.sign(b[0]-a[0]),dz=Math.sign(b[1]-a[1]),nx=-s*dz,nz=s*dx;
+ const {fx,fz}=M.footprint(o.w,o.d,o.yaw),span=dx?fx:fz,len=Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1]);
+ if(along+span>len+eps)throw Error('طول الوحدة والمسافة يتعدّوا نهاية الجدار.');
+ return {x:a[0]+dx*along+nx*gap-(dx<0||nx<0?fx:0),z:a[1]+dz*along+nz*gap-(dz<0||nz<0?fz:0)};
+}
+window.MihwarRoomPlan=Object.freeze({validate,rejects,snap,mate,inside,fits});
 })();

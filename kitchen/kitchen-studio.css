@@ -58,3 +58,5 @@ body.kitchenShell{margin:0;background:var(--paper);color:var(--ink);font-family:
 @media(max-width:740px) and (orientation:portrait){.kStudio.kHasAction{padding-bottom:54px}.kStudio.kHasAction .kSelection{position:fixed;left:env(safe-area-inset-left);right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom);z-index:5;box-shadow:0 -4px 16px #41574a24}}
 
 .kCloudAuth :is(a,.kCloudLocal){display:inline-flex;min-height:44px;align-items:center;margin-inline-end:8px;color:var(--teal)}
+
+html.mw-kitchen-cut-closed [data-mw-kitchen-scope=cut],html.mw-kitchen-nest-closed [data-mw-kitchen-scope=nest]{display:none!important}

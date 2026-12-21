@@ -59,7 +59,7 @@ function paint(g,current,marks){
  node(e,'rect',{x:ex,y:ey-g.h*r,width:w.len*r,height:g.h*r,fill:'#f3eadd',stroke:'#967b62','stroke-width':2});
  text(e,210,Math.max(14,ey-g.h*r-9),'حيطة '+(current+1)+' · '+fmt(w.len)+' مم');
  text(e,210,ey+19,'البداية عند الركن '+(current+1)+' · النهاية عند الركن '+((current+1)%ws.length+1));
- const drawUnit=(svg,t,xx,yy,ww,hh,i)=>{const [bg,fg,dash]=color(t);node(svg,'rect',{x:xx,y:yy,width:ww,height:hh,fill:bg,'fill-opacity':svg===p&&t!=='wall'&&t!=='top'?1:0.68,stroke:fg,'stroke-width':2,'stroke-dasharray':dash,'data-unit':i+1,tabindex:0,role:'button','aria-label':'عدّل الوحدة '+(i+1)});const hit=svg.lastChild;hit.style.cursor='pointer';hit.onclick=()=>edit(i);hit.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();edit(i);}};if(ww>=18&&hh>=15)text(svg,xx+ww/2,yy+hh/2+5,svg===e&&refs(placed[i])?placed[i].ref:i+1);};
+ const drawUnit=(svg,t,xx,yy,ww,hh,i)=>{const [bg,fg,dash]=color(t);node(svg,'rect',{x:xx,y:yy,width:ww,height:hh,fill:bg,'fill-opacity':svg===p&&t!=='wall'&&t!=='top'?1:0.68,stroke:fg,'stroke-width':2,'stroke-dasharray':dash,'data-unit':i+1,tabindex:0,role:'button','aria-label':'عدّل الوحدة '+(i+1)});const hit=svg.lastChild;hit.style.cursor='pointer';hit.onclick=()=>edit(i);hit.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();edit(i);}};if(svg===e&&/^niche/.test(t)){const layout=frontsAndShelves(t);for(let j=1;j<layout.doors;j++)node(svg,'line',{x1:xx+ww*j/layout.doors,x2:xx+ww*j/layout.doors,y1:yy,y2:yy+hh,stroke:'#28664e','stroke-width':1,'pointer-events':'none','data-front':j});for(let j=1;j<=layout.shelves;j++)node(svg,'line',{x1:xx,x2:xx+ww,y1:yy+hh*j/(layout.shelves+1),y2:yy+hh*j/(layout.shelves+1),stroke:'#28664e','stroke-dasharray':'3 3','pointer-events':'none','data-shelf':j});}if(ww>=18&&hh>=15)text(svg,xx+ww/2,yy+hh/2+5,svg===e&&refs(placed[i])?placed[i].ref:i+1);};
  if(bound===signature(g)){
   [...placed.keys()].sort((a,b)=>placed[a].b-placed[b].b).forEach(i=>{const u=placed[i];blocks(u,ws[u.wall]).forEach(q=>drawUnit(p,u.t,X(q.x0),Y(q.y1),(q.x1-q.x0)*s,(q.y1-q.y0)*s,i));});
   placed.forEach((u,i)=>{if(u.wall===current&&u.inset===0)drawUnit(e,u.t,ex+u.o*r,ey-(u.b+u.h)*r,u.w*r,u.h*r,i);});
@@ -118,21 +118,27 @@ const limits={kbL:[500,6000],kbW:[400,3000],kbT:[6,36],kbGap:[0,15],kbTrim:[0,10
 function refs(){return null;}
 function refLabel(){return '';}
 
+function frontsAndShelves(t){return {doors:['ward3','niche3'].includes(t)?3:t==='ward4'?4:2,shelves:t.startsWith('niche')?3:2};}
 function board(items){
- const body=$('kbRows'),status=$('kbStatus');body.replaceChildren();status.classList.remove('warn');
+ const body=$('kbRows'),status=$('kbStatus'),quote=$('kbQuote');body.replaceChildren();status.classList.remove('warn');if(quote)quote.textContent='';
  if(!items.length){status.textContent='أضف وحدات على البلان الحالي لعرض الحصر.';return;}
  const keys=Object.keys(limits),params=Object.fromEntries(keys.map(k=>[k,read(k)]));if(keys.some(k=>!(params[k]>=limits[k][0]&&params[k]<=limits[k][1]))){status.textContent='راجع إعدادات اللوح والسماكة والفواصل.';status.classList.add('warn');return;}
  const {kbL:L,kbW:W,kbT:T,kbGap:G,kbTrim:M}=params,parts=[];
  for(const [i,u] of items.entries()){
-  if(u.t==='bed1'||u.t==='bed2')continue;
-  const add=(name,q,l,w)=>parts.push({i,name,q,l,w});const drawerish=u.t==='night'||u.t==='dresser';const fronts=u.t==='night'?1:u.t==='dresser'?3:['ward3','niche3'].includes(u.t)?3:['ward4'].includes(u.t)?4:2;
+  const add=(name,q,l,w)=>parts.push({i,name,q,l,w});
+  if(u.t==='bed1'||u.t==='bed2'){
+   const rail=Math.min(250,u.h),net=u.w-2*T;
+   add('جنب سرير تقديري',2,u.d-2*T,rail);add('لوح رأس السرير تقديري',1,u.w,u.h);add('لوح قدم السرير تقديري',1,u.w,rail);add('عارضة أفقية تقديرية، بدون شرائح',1,net,90);continue;
+  }
+  const drawerish=u.t==='night'||u.t==='dresser',profile=frontsAndShelves(u.t),fronts=drawerish?(u.t==='night'?1:3):profile.doors;
   const gap=3,inner=u.w-2*T,bodyDepth=u.d-T;
-  add('جنب هيكل افتراضي',2,u.h,bodyDepth);add('قاعدة وسقف افتراضيان',2,inner,bodyDepth);
-  if(!drawerish)add('رف افتراضي',u.t.startsWith('niche')?3:2,inner,Math.max(60,bodyDepth-20));
-  add(drawerish?'واجهة درج تقديرية':'واجهة باب تقديرية',fronts,u.w-2*gap,(u.h-(fronts+1)*gap)/fronts);
+  add('جنب هيكل تقديري',2,u.h,bodyDepth);add('قاعدة وسقف تقديريان',2,inner,bodyDepth);
+  if(!drawerish)add('رف تقديري',profile.shelves,inner,Math.max(60,bodyDepth-20));
+  if(drawerish){add('واجهة درج تقديرية',fronts,(u.h-(fronts+1)*gap)/fronts,u.w-2*gap);const h=Math.min(140,(u.h-(fronts+1)*gap)/fronts-15),dw=inner-25,dd=bodyDepth-35;add('جنب صندوق درج تقديري',fronts*2,dd,h);add('ظهر وأمام صندوق الدرج',fronts*2,dw-2*T,h);add('قاع صندوق درج تقديري',fronts,dw,dd);}
+  else add('ضلفة رأسية تقديرية',fronts,u.h-2*gap,(u.w-fronts*gap)/fronts);
  }
  if(parts.some(p=>!(p.l>0&&p.w>0))){status.textContent='في وحدة لا تقبل السُّمك الحالي. عدّل المقاس أو السُّمك.';status.classList.add('warn');return;}
- for(const [idx,p] of parts.entries()){const row=body.insertRow(),numbers=Array.from({length:p.q},(_,copy)=>'P'+(idx+1)+'-'+(copy+1)).join('، ');for(const value of [numbers,p.name,p.q,fmt(p.l)+' × '+fmt(p.w)])row.insertCell().textContent=value;}
+ for(const [idx,p] of parts.entries()){const row=body.insertRow(),numbers=Array.from({length:p.q},(_,copy)=>'P'+(idx+1)+'-'+(copy+1)).join('، ');for(const [j,value] of [String(p.i+1)+' · '+numbers,p.name,p.q,fmt(p.w)+' × '+fmt(p.l)].entries()){const cell=row.insertCell();if(j===3)cell.dir='ltr';cell.textContent=value;}}
  const expanded=parts.flatMap(p=>Array.from({length:p.q},()=>p)).sort((a,b)=>b.w-a.w||b.l-a.l),endX=L-M,endY=W-M;const sheets=[],oversized=[];
  for(const p of expanded){
   if(p.l>L-2*M+EPS||p.w>W-2*M+EPS){oversized.push(p);continue;}
@@ -141,11 +147,11 @@ function board(items){
  }
  const area=expanded.reduce((a,p)=>a+p.l*p.w,0)/1e6;
  status.textContent=expanded.length+' قطعة محسوبة · مساحة صافية '+fmt(area)+' م² · '+(oversized.length?'لم يُحسب عدد الألواح: '+oversized.length+' قطعة أكبر من المساحة المتاحة باللوح.':sheets.length+' لوح في ترتيب تجريبي (غير محسّن)');
- status.classList.toggle('warn',!!oversized.length);
+ status.classList.toggle('warn',!!oversized.length);if(quote){const n=read('kbPrice'),c=$('kbCurrency').value.trim().slice(0,20)||'ريال';if(oversized.length)quote.textContent='التقدير متوقف: فيه قطع أكبر من اللوح.';else if(!Number.isFinite(n)||n<0)quote.textContent='أدخل سعر اللوح لحساب تكلفة الخشب التقديرية.';else {const cost=document.createElement('bdi');cost.textContent=fmt(sheets.length*n)+' '+c;quote.replaceChildren('الألواح فقط: ',cost,' ('+sheets.length+' ألواح). الزجاج والعدة والتشطيب غير محسوبين.');}}
 }
-for(const id of Object.keys(limits))$(id).addEventListener('input',render);
-$('kExample').onclick=()=>{
- if(placed.length&&!confirm('تحميل المثال يستبدل توزيع المطبخ الحالي. تكمّل؟'))return;
+for(const id of [...Object.keys(limits),'kbPrice','kbCurrency'])$(id)?.addEventListener('input',render);
+$('kExample').onclick=async()=>{
+ const message='تحميل المثال هيستبدل أبعاد الغرفة بأبعاد 4200 × 3300 × 2800 مم، ويستبدل أي توزيع حالي. تكمّل؟';if(!(Site?await Site.approve(message):confirm(message)))return;
  const mode=$('rpShape');mode.value='rect';mode.dispatchEvent(new Event('change'));if(mode.value!=='rect')return;
  for(const [id,v] of [['t6w',4200],['t6l',3300],['t6h',2800]]){$(id).value=v;$(id).dispatchEvent(new Event('input',{bubbles:true}));}
  const {room:g}=roomState(),mk=(t,wall,o,w,d,h,b)=>({t,wall,o,w,d,h,b,inset:0});

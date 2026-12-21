@@ -13,9 +13,11 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id), KEY='step-tool-ar-measure', ACC=20;
 const qs=new URLSearchParams(location.search),toPlan=qs.get('return')==='plan',survey=qs.get('survey')==='1';
-const planKey='step-tool-plan-measure';
-if(toPlan){document.querySelector('.wrap > a').href='room-plan.html'+(survey?'?survey=1':'');document.querySelector('.wrap > a').textContent='← رجوع للبلان';}
-function handoff(data){try{localStorage.setItem(toPlan?planKey:KEY,JSON.stringify(data));}catch(e){$('err').textContent='ما قدرناش نحفظ القياس في المتصفح. افتح صفحة البلان وأدخل المقاسات يدويًا.';return;}location.href=toPlan?'room-plan.html?measure=done'+(survey?'&survey=1':''):'index.html?hub=1&tool=6&ar=done';}
+const planKey='step-tool-plan-measure',editor=survey&&toPlan&&qs.get('editor')==='1';
+let measured;
+if(editor&&window.parent!==window)window.addEventListener('mihwar-survey-ar-bind',e=>{if(typeof e.detail==='function')measured=e.detail;},{once:true});
+if(toPlan){document.querySelector('.wrap > a').href=editor?'survey/index.html?v=survey-editor-2':'room-plan.html'+(survey?'?survey=1':'');document.querySelector('.wrap > a').textContent='← رجوع للبلان';}
+function handoff(data){if(editor){if(measured)measured(data);else $('err').textContent='افتح القياس من قسم رفع المقاس في حسابك أولًا.';return;}try{localStorage.setItem(toPlan?planKey:KEY,JSON.stringify(data));}catch(e){$('err').textContent='ما قدرناش نحفظ القياس في المتصفح. افتح صفحة البلان وأدخل المقاسات يدويًا.';return;}location.href=toPlan?'room-plan.html?measure=done'+(survey?'&survey=1':''):'index.html?hub=1&tool=6&ar=done';}
 const continueText=suffix=>toPlan?'استخدم '+suffix+' وافتح البلان':'استخدم '+suffix+' وافتح «قِس وصمّم»';
 if(toPlan){$('saveManual').textContent=continueText('المقاس');$('saveManualPoly').textContent=continueText('المضلع');}
 let session=null,gl=null,ref=null,viewer=null,hit=null,lastHit=null,pts=[];

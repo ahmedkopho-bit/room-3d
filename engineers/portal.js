@@ -27,7 +27,7 @@
  const param=c=>c?'?after='+id(c):'';
  function clearPreview(){if(shown)URL.revokeObjectURL(shown);shown=null;get('render-preview').removeAttribute('src');get('preview-figure').hidden=true;get('preview-help').hidden=false;}
  function reset(){nav.stop();document.body.classList.add('gated');clearSectionFrames();startController?.reset();stepFlow?.close();document.body.classList.remove('section-open');if(designBoot){get('design-work').hidden=true;location.replace(location.href);return;}access=null;owner=false;stepEnabled=false;get('unified-tabs').hidden=true;switchView(null);epoch++;projectPage=null;draftPage=null;clearPreview();get('file').value='';get('login').reset();get('heading').textContent=signInTitle;get('signin').hidden=false;get('work').hidden=true;get('projects').replaceChildren();get('versions').replaceChildren();}
- function error(e,fallback){if(e.status===401&&activeDevice&&marked()){access=null;location.replace(canonical.href);}else if(e.status===401||e.status===403){activeDevice=false;mark(false);reset();msg('الدخول غير متاح أو الصلاحية اتوقفت.');}else if(e.code==='owner_confirmation_required')msg('تعذّر التحقق من عضوية المالك. ما اتغيرتش أي صلاحيات.');else if(e.code==='owner_file_unavailable')msg('الملف مش متاح لحساب المالك. لو نسخة قديمة من غير إذن، صلاحيتها ما اتغيرتش.');else msg(fallback);}
+ function error(e,fallback){if((e.status===401||e.status===403)&&furniture.active())furniture.disconnect(true);if(e.status===401&&activeDevice&&marked()){access=null;location.replace(canonical.href);}else if(e.status===401||e.status===403){activeDevice=false;mark(false);reset();msg('الدخول غير متاح أو الصلاحية اتوقفت.');}else if(e.code==='owner_confirmation_required')msg('تعذّر التحقق من عضوية المالك. ما اتغيرتش أي صلاحيات.');else if(e.code==='owner_file_unavailable')msg('الملف مش متاح لحساب المالك. لو نسخة قديمة من غير إذن، صلاحيتها ما اتغيرتش.');else msg(fallback);}
  function addProjects(items){for(const p of items){const o=document.createElement('option');o.value=p.projectId;o.textContent=p.title+(owner?' · '+p.owner:'');get('projects').append(o);}}
  function downloadPath(project,file){return '/api'+(owner?'/owner':'')+'/download/'+id(project)+'/'+id(file);}
  async function view(project,item,preview){
@@ -59,7 +59,7 @@
   if(key==='home'){home(false);return;}
   if(key==='render'){get('renders-tab').onclick();return;}
   if(key==='step'||key==='step:editor'){openStep(key==='step:editor',false);return;}
-  if(key.startsWith('doc:')){openSectionDocument(key.slice(4));return;}
+  if(key.startsWith('doc:')){openSectionDocument(key.slice(4),undefined,false);return;}
   if(key.startsWith('foundation:')){const kind=key.slice(11);showDesign('tool-furniture','foundation',undefined,undefined,false);startController?.restore(kind);return;}
   const [tag,tool,kind]=key.split(':');if(tag!=='design')return;
   if(tool==='t5'){
@@ -70,7 +70,13 @@
  }
  const tiles=Array.from(get('unified-tabs').querySelectorAll('button'));
  const menu=['unified-tabs','section-profile','section-menu-title','section-menu-caption'], sectionFrames=new Map(),root=new URL('../',location.href);
- const docs={kitchen:{tile:'tool-kitchen',url:'kitchen/assembly.html?layout=review',label:'قسم المطابخ'},survey:{tile:'tool-survey',url:'room-plan.html?survey=1',label:'رفع المقاسات'},drilling:{tile:'tool-furniture',url:'furniture-drilling.html',label:'تخريم الدريسنج ومعاينة الورشة'},coffee:{tile:'tool-furniture',url:'furniture-drilling.html?view=coffee3D',label:'ركن القهوة 3D'},bedroom:{tile:'tool-furniture',url:'bedroom.html',label:'غرف النوم'},niche:{tile:'tool-furniture',url:'niche.html',label:'النيش والبوفيه'}};
+ const docs={kitchen:{tile:'tool-kitchen',url:'kitchen/index.html',label:'قسم المطابخ'},survey:{tile:'tool-survey',url:'room-plan.html?survey=1',label:'رفع المقاسات'},drilling:{tile:'tool-furniture',url:'furniture-drilling.html',label:'تخريم الدريسنج ومعاينة الورشة'},coffee:{tile:'tool-furniture',url:'furniture-drilling.html?view=coffee3D',label:'ركن القهوة 3D'},bedroom:{tile:'tool-furniture',url:'bedroom.html',label:'بلان توزيع غرفة النوم'},niche:{tile:'tool-furniture',url:'niche.html',label:'بلان توزيع النيش والبوفيه'}};
+ function sizeKitchenFrame(){
+  const f=sectionFrames.get('kitchen');if(!f||f.hidden||get('section-documents').hidden)return;
+  const visibleHeight=window.visualViewport?.height||window.innerHeight, top=f.getBoundingClientRect().top+window.scrollY;
+  f.style.minHeight='0';f.style.height=Math.max(270,Math.floor(visibleHeight-top-10))+'px';
+ }
+ window.addEventListener('resize',sizeKitchenFrame);window.visualViewport?.addEventListener('resize',sizeKitchenFrame);
  const allowed={
   kitchen:new Set(['kitchen/assembly.html','kitchen/index.html','kitchen/kitchen3.html','kitchen/ar-measure.html','kitchen/layout-catalog-ar.txt']),
   survey:new Set(['room-plan.html','ar-measure.html']),
@@ -79,6 +85,8 @@
  function clearSectionFrames(){for(const f of sectionFrames.values())f.remove();sectionFrames.clear();get('section-documents').hidden=true;}
  function stepEditorOpen(){return !!get('step-frame-slot').querySelector('iframe');}
  function switchView(tile){
+   if(tile!=='tool-furniture'&&furniture?.active()){furniture.checkpoint();furniture.leave();}
+   get('furn-review').hidden=true;get('workspace-account-tag').textContent=tile==='tool-furniture'&&signedInName?signedInName:'دخول خاص';
    stepSeq++;activeTile=tile;clearPreview();
    if(!stepEditorOpen()){get('step-list').replaceChildren();get('step-status').textContent='';}
    for(const b of tiles)b.setAttribute('aria-pressed',String(b.id===tile));
@@ -93,23 +101,27 @@
  get('workspace-brand').onclick=(e)=>{if(access){e.preventDefault();home();}};
  const foundation=(track=true)=>showDesign('tool-furniture','foundation',undefined,undefined,track);
  for(const b of document.querySelectorAll('[data-mi-engineering]'))b.addEventListener('click',()=>{const x=b.dataset.miEngineering;if(x==='foundation')foundation();else if(x==='survey'||x==='kitchen')openSectionDocument(x);});
- let cabinetKind='';
- const startController=window.MihwarDesignStart?.({get,onSelect:kind=>nav.record('foundation:'+kind),start(start){if(!access)return;if(start.kind==='bedroom'||start.kind==='niche'){const saved=sectionFrames.get(start.kind);if(saved&&!window.confirm('فيه بلان مفتوح. بدء بلان جديد هيستبدله في الجلسة الحالية. تكمل؟'))return;if(saved){saved.remove();sectionFrames.delete(start.kind);}openSectionDocument(start.kind,start);return;}if(cabinetKind&&get('t5out').style.display!=='none'&&!window.confirm('فيه تصميم قطعة مفتوح. اتأكد إنك حفظته قبل بدء تصميم جديد. تكمل؟'))return;showDesign('tool-furniture','t5',start.kind,start);},open(kind){if(kind==='bedroom'||kind==='niche')openSectionDocument(kind);},canResume(kind){return kind==='bedroom'||kind==='niche'?sectionFrames.has(kind):kind===cabinetKind&&get('t5out').style.display!=='none';},resume(kind){if(kind==='bedroom'||kind==='niche')openSectionDocument(kind);else if(kind===cabinetKind){nav.record('design:t5:'+kind);switchView('tool-furniture');get('design-work').hidden=false;pane('t5');window.__t5show?.();}}});
- for(const a of document.querySelectorAll('#design-foundation [data-section-doc]'))a.onclick=e=>{e.preventDefault();openSectionDocument(a.dataset.sectionDoc);};
- function openSectionDocument(key,setup){const d=docs[key];if(!access||!d)return;nav.record('doc:'+key);switchView(d.tile);const group=key==='kitchen'||key==='survey'?key:'furniture';get('section-title').textContent=d.label;document.body.classList.remove('section-inline');let f=sectionFrames.get(key);
-  if(!f){f=document.createElement('iframe');f.dataset.loading='';f.title=d.label;f.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads'+(['bedroom','niche'].includes(key)?' allow-forms':''));if(group==='survey'||group==='kitchen')f.setAttribute('allow','camera \'self\'; xr-spatial-tracking \'self\'');f.referrerPolicy='same-origin';const fixed=new URL(d.url,root);f.src=fixed.href;
+ let cabinetKind='',signedInName='';
+ const startController=window.MihwarDesignStart?.({get,onSelect:kind=>nav.record('foundation:'+kind),start(start){if(!access)return;if(start.kind==='bedroom'||start.kind==='niche'){const saved=sectionFrames.get(start.kind);if(!furniture.mayReplace())return;furniture.checkpoint();if(saved){saved.remove();sectionFrames.delete(start.kind);}return openSectionDocument(start.kind,start);}if(!furniture.mayReplace())return;furniture.checkpoint();return showDesign('tool-furniture','t5',start.kind,start);},open(kind){if(kind==='bedroom'||kind==='niche')openSectionDocument(kind);},canResume(kind){return kind==='bedroom'||kind==='niche'?sectionFrames.has(kind):kind===cabinetKind&&get('t5out').style.display!=='none';},resume(kind){if(kind==='bedroom'||kind==='niche')openSectionDocument(kind);else if(kind===cabinetKind){nav.record('design:t5:'+kind);switchView('tool-furniture');get('design-work').hidden=false;pane('t5');window.__t5show?.();}}});
+ for(const a of document.querySelectorAll('#design-foundation [data-section-doc]'))a.onclick=e=>{e.preventDefault();if(['drilling','coffee'].includes(a.dataset.sectionDoc)){get('furn-library-alert').textContent=a.dataset.sectionDoc==='coffee'?'معاينة عينة ركن القهوة متوقفة مؤقتًا.':'افتح تصميم الدريسنج أو التلفزيون بتاعك واضغط مراجعة التخريم.';get('furn-library-title').scrollIntoView();return;}openSectionDocument(a.dataset.sectionDoc);};
+ function openSectionDocument(key,setup,track=true){const d=docs[key];if(!access||!d)return;nav.record('doc:'+key);switchView(d.tile);const group=key==='kitchen'||key==='survey'?key:'furniture';get('section-title').textContent=d.label;document.body.classList.remove('section-inline');let f=sectionFrames.get(key),finishRoom;const roomTool=key==='bedroom'||key==='niche',roomRecord=setup?.record||null;const readyRoom=roomTool?new Promise(resolve=>{finishRoom=resolve;}):null;
+  if(f&&group==='kitchen'&&track){const child=f.contentWindow;if(child?.MihwarKitchenProjects)child.MihwarKitchenProjects.goLibrary();else if(!('loading' in f.dataset))f.src=new URL(d.url,root).href;}
+  if(roomTool)furniture.leave(key);if(!f){f=document.createElement('iframe');f.dataset.loading='';f.title=d.label;f.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads'+(['bedroom','niche'].includes(key)?' allow-forms':''));if(group==='survey'||group==='kitchen')f.setAttribute('allow','camera \'self\'; xr-spatial-tracking \'self\'');f.referrerPolicy='same-origin';const fixed=new URL(d.url,root);f.src=fixed.href;
    f.addEventListener('load',()=>{delete f.dataset.loading;if(!f.hidden)get('section-documents').removeAttribute('aria-busy');let doc;try{doc=f.contentDocument;if(!doc||!f.contentWindow.location.href.startsWith(root.href))return;}catch{return;}
-    if(setup&&(key==='bedroom'||key==='niche')&&f.contentWindow.location.href===fixed.href){
+    if(setup&&roomTool&&f.contentWindow.location.href===fixed.href){
      const dims=setup.dims,fields=['t6w','t6l','t6h'].map(id=>doc.getElementById(id)),rootPlan=doc.getElementById('rpStandalone');let ready=false;
      if(fields.every(Boolean)&&rootPlan?.roomPlanSnapshot){
-      try{if(setup.survey){if(!rootPlan.applySurveyReference)throw Error('تعذّر فتح ملف رفع المقاس هنا.');rootPlan.applySurveyReference(setup.survey);}else{fields.forEach((field,i)=>{field.value=String(dims[i]);});fields[2].dispatchEvent(new Event('input',{bubbles:true}));}ready=!rootPlan.roomPlanSnapshot().room?.error;}
+      try{if(setup.record){if(!rootPlan.furnitureRestore)throw Error('تعذّر تحميل توزيع الأثاث.');rootPlan.furnitureRestore(setup.record.draft);}else if(setup.survey){if(!rootPlan.applySurveyReference)throw Error('تعذّر فتح ملف رفع المقاس هنا.');rootPlan.applySurveyReference(setup.survey);}else{fields.forEach((field,i)=>{field.value=String(dims[i]);});fields[2].dispatchEvent(new Event('input',{bubbles:true}));}ready=!rootPlan.roomPlanSnapshot().room?.error;}
       catch(err){doc.getElementById('rpStatus').textContent=err.message;doc.getElementById('kpSection').hidden=true;}
      }
      if(ready){const box=doc.getElementById('kpSection'),title=doc.getElementById('kpCategoryTitle');if(box&&title){box.hidden=false;title.setAttribute('tabindex','-1');title.focus({preventScroll:true});box.scrollIntoView({block:'start'});}}
+     if(!ready&&setup.record){finishRoom?.(false);return;}
      setup=null;
     }
+    if(roomTool&&f.contentWindow.location.href===fixed.href){const rootPlan=doc.getElementById('rpStandalone');if(rootPlan){if(!rootPlan.dataset.furnitureEvents){rootPlan.dataset.furnitureEvents='1';for(const evt of ['input','change','click','pointerup','keydown'])rootPlan.addEventListener(evt,e=>{if(e.isTrusted)furniture.activity();queueMicrotask(furniture.checkpoint);});}finishRoom?.(true);}}
     function resolve(a){try{return new URL(a.getAttribute('href'),doc.baseURI);}catch{return null;}}
     doc.addEventListener('click',e=>{const a=e.target.closest?.('a[href]');if(!a||e.defaultPrevented)return;const u=resolve(a);if(!u||u.origin!==root.origin||!u.pathname.startsWith(root.pathname))return;
+      if(roomTool&&u.hash&&u.pathname===f.contentWindow.location.pathname&&u.search===f.contentWindow.location.search)return;
       const rel=u.pathname.slice(root.pathname.length);
       if((rel==='index.html'&&u.searchParams.get('hub')==='1'&&u.searchParams.get('tool')!=='5')||rel==='sections.html'){e.preventDefault();home();return;}
       if(rel==='furniture.html'){e.preventDefault();foundation();return;}
@@ -119,25 +131,32 @@
       if(!a.hasAttribute('download')){e.preventDefault();f.dataset.loading='';get('section-documents').setAttribute('aria-busy','true');f.src=u.href;}
     });
    });sectionFrames.set(key,f);get('section-documents').append(f);
-  }get('section-documents').hidden=false;get('section-documents').setAttribute('aria-busy',String('loading' in f.dataset));f.hidden=false;
+  }get('section-documents').hidden=false;get('section-documents').setAttribute('aria-busy',String('loading' in f.dataset));f.hidden=false;if(group==='kitchen')requestAnimationFrame(sizeKitchenFrame);
+  if(roomTool){lastFurnitureSurface='document';if(!('loading' in f.dataset))finishRoom?.(true);return readyRoom.then(ok=>{if(!ok||f.hidden||!access)return false;furniture.mount(key,roomRecord);return true;});}
  }
  for(const el of document.querySelectorAll('#design-work [data-mw-initial-none]'))el.style.display='none';
- let designRuntime;const loadDesign=()=>designRuntime??=new Promise((res,rej)=>{const js=document.createElement('script');js.src='design-tools-runtime.js?v=workbench-1';js.onload=res;js.onerror=()=>{designRuntime=null;rej(Error('design assets'));};document.head.append(js);});
+ let designRuntime;const loadDesign=()=>designRuntime??=new Promise((res,rej)=>{const js=document.createElement('script');js.src='design-tools-runtime.js?v=furniture-acceptance-1';js.onload=res;js.onerror=()=>{designRuntime=null;rej(Error('design assets'));};document.head.append(js);});
  const knownDesign={'tool-photo':'t2','tool-interior':'t3','tool-studio':'t4','tool-furniture':'foundation'};
  const pane=(id)=>{for(const e of ['t2','t3','t4','t5'])get(e).hidden=e!==id;get('design-foundation').hidden=id!=='foundation';get('design-external').hidden=!['t2','t3'].includes(id);get('design-message').textContent='';};
- async function showDesign(tile,id,type,start,track=true){if(!access)return;if(track)nav.record('design:'+id+(type?':'+type:''));if(id==='foundation'&&track)startController?.restore('');switchView(tile);const run=stepSeq,t=access;get('design-work').hidden=false;pane(null);get('design-message').textContent='جاري فتح الأداة بنفس حساب محور…';
+ async function showDesign(tile,id,type,start,track=true){if(!access)return;if(track)nav.record('design:'+id+(type?':'+type:''));if(id==='foundation'){furniture.checkpoint();get('furn-project-bar').hidden=true;if(track)startController?.restore('');}switchView(tile);const run=stepSeq,t=access;get('design-work').hidden=false;pane(null);get('design-message').textContent='جاري فتح الأداة بنفس حساب محور…';
   try{const state=await json('/api/projects');if(run!==stepSeq||t!==access)return;if(!state?.who||state.who.role!==(owner?'owner':'engineer'))throw Object.assign(Error(),{status:403});
    if(id!=='foundation'&&!designBoot){await loadDesign();if(run!==stepSeq||t!==access)return;}pane(id);
    if(id!=='foundation'){
     if(typeof window.startMihwarDesignTools!=='function')throw Error('load');window.startMihwarDesignTools(id);
     if(!designBoot){get('t4eng').onclick=()=>get('t4file').click();designBoot=true;for(const k of ['t2','t3','t4','t5'])get(k+'back').onclick=()=>k==='t5'?foundation():home();}
    }
-   if(id==='foundation')startController?.refresh();
-   if(id==='t5'){get('t5pub').textContent=owner?'افتح نسخة في محرر STEP':'نزّل STEP للمحرر';const sel=get('t5type');sel.disabled=false;sel.value=type;sel.dispatchEvent(new Event('change'));sel.disabled=type==='tv';cabinetKind=type;window.__t5show?.();if(start){for(const [i,k] of ['t5w','t5h','t5d'].entries())get(k).value=String(start.dims[i]);get('t5cols').value=String(start.cols);get('t5gen').click();const dest=get('t5err').textContent?get('t5err'):get('t5view');dest.setAttribute('tabindex','-1');dest.focus({preventScroll:true});dest.scrollIntoView({block:'nearest'});}}
-  }catch(e){if(run!==stepSeq||t!==access)return;pane(null);if(e.status===401||e.status===403)error(e,'');else get('design-message').textContent='الأداة ما اتفتحتش. حاول تاني من مساحة محور.';}
+   if(id==='foundation'){startController?.refresh();void furniture.library();}
+   if(id==='t5'){lastFurnitureSurface='cabinet';if(start||cabinetKind!==type)window.__t5Reset?.();get('t5pub').textContent=owner?'افتح نسخة في محرر STEP':'نزّل STEP للمحرر';const sel=get('t5type');sel.disabled=false;sel.value=type;sel.dispatchEvent(new Event('change'));sel.disabled=true;get('t5h').min=type==='tv'?'250':'500';cabinetKind=type;if(start?.record){window.__t5Restore(start.record.draft);window.__t5show?.();}else{window.__t5show?.();}if(start&&!start.record){for(const [i,k] of ['t5w','t5h','t5d'].entries())get(k).value=String(start.dims[i]);get('t5cols').value=String(start.cols);get('t5gen').click();const dest=get('t5err').textContent?get('t5err'):get('t5generate-status');dest.setAttribute('tabindex','-1');dest.focus({preventScroll:true});dest.scrollIntoView({block:'nearest'});}furniture.mount(type,start?.record);void furniture.session().then(()=>{if(!get('t5').hidden)applyFurnitureMargin();});}
+   return true;
+  }catch(e){if(run!==stepSeq||t!==access)return false;pane(null);if(e.status===401||e.status===403)error(e,'');else get('design-message').textContent='الأداة ما اتفتحتش. حاول تاني من مساحة محور.';return false;}
  }
- get('t5pub').onclick=async()=>{if(!access||!designBoot)return;if(!owner){get('t5step').click();return;}const t=access,sku=get('t5type').value,ref=window.mihwarCurrentCabinetStep?.();if(!ref?.blob)return;const btn=get('t5pub');btn.disabled=true;
-  try{const {stepWorkspace,who}=await json('/api/projects');if(t!==access||get('t5').hidden)return;if(who?.role!=='owner'||stepWorkspace!==true||!stepFlow?.openLocalStep){get('t5step').click();return;}const buffer=await ref.blob.arrayBuffer();if(t!==access||get('t5').hidden)return;if(stepEditorOpen()&&!window.confirm('فيه نموذج مفتوح في محرر STEP. فتح نموذج جديد هيستبدله. تكمل؟'))return;stepFlow.close();nav.record('step');switchView('step-tab');const run=stepSeq;try{await stepFlow.openLocalStep({name:ref.name,buffer,title:sku==='tv'?'وحدة تلفزيون (من قسم الأساس)':'خزانة (من قسم الأساس)'});}catch(e){if(t===access&&run===stepSeq)error(e,'تعذّر فتح نموذج الخزانة. تقدر تنزّل STEP وتفتحه يدويًا.');}
+ let lastFurnitureSurface='cabinet';
+ const furniture=window.MihwarFurnitureProjects({get,request,json,loggedIn:()=>!!access,showLibrary:()=>foundation(),expire:e=>{furniture.disconnect(true);error(e,'');},capture(kind,strict){if(kind==='wardrobe'||kind==='tv')return window.__t5Capture?.(strict);return sectionFrames.get(kind)?.contentDocument?.getElementById('rpStandalone')?.furnitureCapture?.();},async open(kind,record){if(kind==='wardrobe'||kind==='tv'){if(!await showDesign('tool-furniture','t5',kind,{record}))throw Error('open');}else{const f=sectionFrames.get(kind);if(f){f.remove();sectionFrames.delete(kind);}if(!await openSectionDocument(kind,{record}))throw Error('room');}},showReview(show=true){const isCabinet=lastFurnitureSurface==='cabinet';get('furn-review').hidden=!show;get('furn-project-bar').hidden=show;get('design-work').hidden=show||!isCabinet;get('section-documents').hidden=show||isCabinet;if(show)get('furn-review-title').focus({preventScroll:true});else get('furn-title').focus({preventScroll:true});}});
+ function applyFurnitureMargin(){const scope=furniture.scope();if(!scope)return;try{const saved=localStorage.getItem('mihwar-furniture-markup-v1:'+scope);if(saved!==null&&Number(saved)>=0&&Number(saved)<=100){const e=get('t5mk');e.value=saved;e.dispatchEvent(new Event('change'));}}catch{}}
+ get('t5mk').addEventListener('change',()=>{const e=get('t5mk'),scope=furniture.scope();if(e.value===''||!e.validity.valid){try{e.value=(scope&&localStorage.getItem('mihwar-furniture-markup-v1:'+scope))||25;}catch{e.value=25;}get('furn-note').textContent='اكتب نسبة زيادة ربح من 0 إلى 100.';return;}if(scope)try{localStorage.setItem('mihwar-furniture-markup-v1:'+scope,e.value);}catch{get('furn-note').textContent='المتصفح ما قدرش يفتكر نسبة الربح.';}});
+ for(const evt of ['input','change','click','pointerup','keydown'])get('t5').addEventListener(evt,()=>queueMicrotask(furniture.checkpoint));
+ get('t5pub').onclick=async()=>{if(!access||!designBoot)return;if(!owner){get('t5step').click();return;}const t=access,sku=get('t5type').value,ref=window.mihwarCurrentCabinetStep?.();if(!ref?.blob){get('t5err').textContent='ولّد التصميم قبل فتح محرر STEP.';return;}const btn=get('t5pub');btn.disabled=true;
+  try{const {stepWorkspace,who}=await json('/api/projects');if(t!==access||get('t5').hidden)return;if(who?.role!=='owner'||stepWorkspace!==true||!stepFlow?.openLocalStep){get('t5step').click();return;}const buffer=await ref.blob.arrayBuffer();if(t!==access||get('t5').hidden)return;if(stepEditorOpen()&&!window.confirm('فيه نموذج مفتوح في محرر STEP. فتح نموذج جديد هيستبدله. تكمل؟'))return;stepFlow.close();nav.record('step');switchView('step-tab');const run=stepSeq;try{await stepFlow.openLocalStep({name:ref.name,buffer,title:sku==='tv'?'وحدة تلفزيون (من قسم الأثاث)':'خزانة (من قسم الأثاث)'});}catch(e){if(t===access&&run===stepSeq)error(e,'تعذّر فتح نموذج الخزانة. تقدر تنزّل STEP وتفتحه يدويًا.');}
   }catch(e){if(t===access)error(e,'تعذّر التحقق من صلاحية محرر STEP.');}finally{btn.disabled=false;}};
  get('design-wardrobe').onclick=()=>showDesign('tool-furniture','t5','wardrobe');get('design-tv').onclick=()=>showDesign('tool-furniture','t5','tv');
  for(const tile of tiles.filter(b=>b.dataset.otherTool))tile.onclick=()=>{
@@ -172,16 +191,17 @@
  get('render-preview').onerror=()=>{if(!shown)return;clearPreview();msg('تعذّر عرض الصورة.');};
  function showAccount(ok){
    if(typeof ok.token!=='string'||!ok.token||!['owner','engineer'].includes(ok.who?.role))throw Error('Invalid signed-in response');
-   access=ok.token;owner=ok.who.role==='owner';get('person').textContent=ok.who.name+' · '+(owner?'مالك':'مهندس');
+   access=ok.token;owner=ok.who.role==='owner';signedInName=ok.who.name||'';get('person').textContent=ok.who.name+' · '+(owner?'مالك':'مهندس');
    get('owner-intro').hidden=!ownerEntry;get('heading').textContent=ownerEntry?'مساحة المالك':signInTitle;get('workspace-title').textContent='حسابك';
    get('scope').textContent=owner?'الرندرات الخاصة للعرض والتنزيل. التعديل والنشر في تبويب STEP منفصل.':'بتشوف ملفاتك ورندراتك بس. المالك يقدر يراجعها.';
    get('more-projects').hidden=true;get('upload').hidden=true;nav.start('home');switchView(null);
-   get('unified-tabs').hidden=false;get('signin').hidden=true;get('work').hidden=false;document.body.classList.remove('gated');msg('');
+   get('unified-tabs').hidden=false;get('signin').hidden=true;get('work').hidden=false;document.body.classList.remove('gated');msg('');void furniture.signedIn(ok.who);
  }
  const authPost=async(path,data)=>(await request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json();
- get('login').onsubmit=async e=>{
-   e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;msg('جاري تسجيل الدخول…');
-   const data={email:f.elements.email.value,password:f.elements.password.value},wanted=deviceEnabled&&f.elements.stay?.checked===true;f.elements.password.value='';
+ const loginForm=get('login'),loginEmail=get('login-email'),loginPassword=get('login-password'),loginStay=get('login-stay'),loginSubmit=get('login-submit');
+ loginForm.onsubmit=async e=>{
+   e.preventDefault();if(loginSubmit.disabled)return;const b=loginSubmit;b.disabled=true;msg('جاري تسجيل الدخول…');
+   const data={email:loginEmail.value,password:loginPassword.value},wanted=deviceEnabled&&loginStay.checked===true;loginPassword.value='';
    try{
     const ok=await authPost('/api/login',data);
     if(ownerEntry&&ok.who?.role!=='owner'){
@@ -196,6 +216,9 @@
     showAccount(ok);
    }catch(e){reset();error(e,'تعذّر فتح مساحة العمل.');}finally{b.disabled=false;}
  };
+ // Credentials have no form names; without this ready handler, no native request carries them.
+ for(const control of [loginEmail,loginPassword,loginStay,loginSubmit])control.disabled=false;
+ get('login-readiness').hidden=true;
  let resumeBusy=false;
  async function bootDevice(){
   if(!canRemember())return;
@@ -220,7 +243,7 @@
  get('more-versions').onclick=async e=>{const b=e.currentTarget,seq=epoch;b.disabled=true;try{await revisions(true);}catch(err){if(seq===epoch)error(err,'تعذّر تحميل باقي الملفات.');}finally{b.disabled=false;}};
  get('projects').onchange=()=>revisions().catch(e=>error(e,'تعذّر فتح المسودة.'));
  get('logout').onclick=async e=>{
-  const b=e.currentTarget;b.disabled=true;mark(false);const saved=activeDevice;let warning=false;
+  const b=e.currentTarget;b.disabled=true;furniture.disconnect(false);mark(false);const saved=activeDevice;let warning=false;
   try{const out=await authPost('/api/logout',{});if(out.ticket){bridge(out.ticket);return;}warning=out.ok===false;}
   catch{warning=saved;}
   activeDevice=false;reset();b.disabled=false;msg(warning?'تم الخروج على الجهاز، لكن تعذّر تأكيد إلغاء الجلسة عند الخدمة.':'تم تسجيل الخروج.');

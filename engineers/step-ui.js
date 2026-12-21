@@ -1,113 +1,183 @@
 'use strict';
 window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
- const ownerRoute='/api/owner/step/workspace',engineerRoute='/api/engineer/step/workspace',grantRoute='/api/owner/step/engineer-access';let route=ownerRoute;const top=()=>get('step-tools');const slot=()=>get('step-frame-slot');const note=()=>get('step-status');const review=()=>get('step-publish-review');const footer=()=>get('step-publish-footer');
- let allowRender=false;let epoch=0,frame=null,editorOrigin=null,ready=null,current=null,editorReady=false,busy=false;const commands=new Map();let seq=0;
- const body=(method,value)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
- const send=(path,method,value)=>request(path,body(method,value)).then(r=>r.json());
- const set=s=>{note().textContent=s;const bottom=get('step-publish-status');if(bottom)bottom.textContent=s;};
- const encode=value=>{const bytes=new Uint8Array(value);let out='';for(let p=0;p<bytes.length;p+=0x6000)out+=btoa(String.fromCharCode(...bytes.subarray(p,p+0x6000)));return out;};
- const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
- const actionButtons=on=>{on=on&&!busy;const hasLink=!!clientUrl(current),canCheck=!busy&&hasLink;get('step-save').disabled=!on||!!current?.pending;for(const id of ['step-render','step-render-bottom']){const b=get(id);b.hidden=!allowRender;b.disabled=!on;}get('step-prepare').disabled=!on&&!canCheck;const bottom=get('step-prepare-bottom');if(bottom){bottom.disabled=!on&&!canCheck;bottom.textContent=hasLink?'اعرض رابط العميل':'نشر رابط للعميل';get('step-publish-help').hidden=hasLink;}};
- function unmount(){for(const p of commands.values()){clearTimeout(p.timer);p.reject(Error('closed'));}commands.clear();frame=null;ready=null;current=null;editorReady=false;busy=false;slot().replaceChildren();slot().hidden=true;slot().inert=false;note().removeAttribute('aria-live');if(footer())footer().hidden=true;actionButtons(false);review().hidden=true;review().replaceChildren();}
- function close(){epoch++;unmount();top().hidden=true;get('step-engineer-access').hidden=true;}
- function checkOrigin(value){const proven=new URL(value);if(proven.origin!==value||proven.origin===location.origin)throw Error('invalid editor origin');if(proven.protocol!=='https:'&&!(location.hostname==='127.0.0.1'&&proven.hostname==='127.0.0.1'&&proven.protocol==='http:'))throw Error('invalid editor origin');return proven.origin;}
- addEventListener('message',e=>{if(e.origin!==editorOrigin||!frame||e.source!==frame.contentWindow||!e.data)return;const d=e.data;if(d.kind==='mihwar-step-boot'){const target=frame,run=epoch;if(typeof d.nonce!=='string'||!/^[a-f0-9]{32}$/.test(d.nonce))return;json(route+'/editor-access?nonce='+d.nonce).then(ticket=>{if(run===epoch&&frame===target)target.contentWindow.postMessage({kind:'mihwar-step-permit',ticket},editorOrigin);}).catch(()=>{if(run===epoch)set('تعذّر التحقق من صلاحية المحرر.');});return;}if(d.kind==='mihwar-step-ready'){ready?.();return;}if(d.kind!=='mihwar-step-result'||!commands.has(d.id))return;const r=commands.get(d.id);commands.delete(d.id);clearTimeout(r.timer);d.ok?r.resolve(d.result):r.reject(Error(d.result||'editor'));});
- function command(action,value={}){if(!frame)return Promise.reject(Error('closed'));const id=String(++seq);return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{commands.delete(id);reject(Error('editor slow'));},30000);commands.set(id,{resolve,reject,timer});frame.contentWindow.postMessage({kind:'mihwar-step-command',id,action,...value},editorOrigin);});}
- async function editor(draft,sourceLabel,local=null){
-  unmount();const run=++epoch;set(draft?'جاري فتح المسودة…':'اختار ملف STEP من داخل المحرر.');
-  if(sourceLabel)set('ده رابط مشاهدة قديم. عشان تعدّل، اختار ملف STEP الأصلي لـ '+sourceLabel+'. هنحفظه كمسودة جديدة، واللينك القديم هيفضل زي ما هو.');
-  const f=document.createElement('iframe');f.title='محرر STEP';f.sandbox='allow-scripts allow-same-origin allow-downloads';
-  const ok=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('editor slow')),18000);ready=()=>{clearTimeout(timer);resolve();};});frame=f;slot().hidden=false;note().setAttribute('aria-live','off');if(footer())footer().hidden=false;f.src=editorOrigin+'/?tool=1';slot().append(f);onEditor?.();
-  if(draft){rememberDraft(draft);if(clientUrl(current)){showClient(current,{pending:false,scroll:false});actionButtons(false);}}
-  try{await ok;if(run!==epoch)return;editorReady=true;if(draft){await command('open',{name:draft.name,buffer:decode(draft.source),state:draft.state,flags:draft.flags});if(run!==epoch)return;rememberDraft(draft);if(clientUrl(current)){showClient(current,{pending:false,scroll:false});set('الرابط المنشور محفوظ.');}else if(current?.pending)set('محاولة النشر السابقة لسه قيد التحقق.');else set('المسودة مفتوحة للتعديل.');}else if(local){const imported=await command('open',{name:local.name,buffer:local.buffer,state:{unit:'mm',up:'y',title:local.title},flags:{off:false,parts:false}});if(run!==epoch)return;if(!imported?.parts)throw Error('empty model');set(`اتفتح نموذج الخزانة في المحرر: ${imported.parts} قطع. لسه ما اتحفظش ولا اتنشر.`);}actionButtons(true);}catch{if(run===epoch)set('تعذّر فتح المحرر.');}
+ const ownerRoute='/api/owner/step/workspace', engineerRoute='/api/engineer/step/workspace',grantRoute='/api/owner/step/engineer-access';
+ let route=ownerRoute,editorOrigin='',shareMode='disabled',canRender=false,epoch=0,seq=0,frame=null,loaded=false,readyState=null,readyTimer=null,current=null,busy=false,previewStop=null;
+ const commands=new Map(),top=()=>get('step-tools'),slot=()=>get('step-frame-slot'),note=()=>get('step-status'),review=()=>get('step-publish-review'),footer=()=>get('step-publish-footer');
+ const encode=value=>{const bytes=value instanceof Uint8Array?value:new Uint8Array(value);let out='';for(let p=0;p<bytes.length;p+=0x6000)out+=btoa(String.fromCharCode(...bytes.subarray(p,p+0x6000)));return out;};
+ const decode=s=>{const raw=atob(s),output=new Uint8Array(raw.length);for(let p=0;p<raw.length;p++)output[p]=raw.charCodeAt(p);return output.buffer;};
+ const body=value=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
+ const write=async (path,v)=>(await request(path,body(v))).json();
+ const e=(tag,text,attrs={})=>{const node=document.createElement(tag);node.textContent=text;for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);return node;};
+ const b=(text,cb)=>{const node=e('button',text,{type:'button'});node.onclick=cb;return node;};
+ const idPattern=/^[a-f0-9]{24}$/;
+ function status(text){note().textContent=text;const bottom=get('step-publish-status');if(bottom)bottom.textContent=text;}
+ function controls(){
+  const on=!!frame&&loaded&&!busy&&!slot().hidden;
+  get('step-save').disabled=!on||!!current?.pending;
+  for(const key of ['step-render','step-render-bottom']){const x=get(key);if(x){x.hidden=!canRender;x.disabled=!on;}}
+  for(const key of ['step-prepare','step-prepare-bottom']){const x=get(key);if(x){x.hidden=shareMode!=='managed';x.disabled=!on;x.textContent='معاينة ومشاركة';}}
+  const sr=get('step-publish-help');if(sr){sr.textContent=shareMode==='managed'?'اختار مين يقدر يشوف العرض، وحدد وقت الانتهاء. مفيش رابط قبل تأكيدك.':'مشاركة الروابط الجديدة مش مفعّلة دلوقتي. الحفظ الخاص يظل متاح.';sr.hidden=!frame;}
  }
- function clientUrl(info){try{const u=new URL(info.url);if(!/^room-[a-f0-9]{24}$/.test(info.slug))return null;const site=location.hostname==='127.0.0.1'?location.origin:'https://ahmedkopho-bit.github.io';const expected=new URL('/room-3d/'+info.slug+'/',site);if(u.href!==expected.href)return null;return u.href;}catch{return null;}}
- function rememberDraft(d){current={id:d.id,rev:d.rev,slug:d.slug,...(clientUrl(d)?{url:d.url}:{}),...((d.phase==='publishing'||d.state==='publishing')?{pending:true}:{})};}
- function displayedLink(info,text='افتح رابط العميل'){const url=clientUrl(info);if(!url)return null;const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=text;return a;}
- function showClient(info,{pending=true,scroll=true,fixture=false}={}){
-  const a=displayedLink(info,fixture?'افتح رابط العميل التجريبي':'افتح رابط العميل');if(!a)return false;
-  const box=document.createElement('div');box.className='step-client-link';
-  const p=document.createElement('p');p.textContent=fixture?'ده رابط محلي للاختبار فقط.':pending?'رابط العميل اتعمل. لو ما فتحش فورًا، استنى لحد ما الموقع يحدّث النشر.':'ده رابط العميل المحفوظ للمشروع ده.';
-  const url=document.createElement('input');url.type='text';url.readOnly=true;url.setAttribute('aria-label','رابط العميل');url.value=a.href;url.dir='ltr';
-  const actions=document.createElement('div');actions.className='step-actions';
-  const copy=button('انسخ رابط العميل',async()=>{try{if(!navigator.clipboard?.writeText)throw Error();await navigator.clipboard.writeText(url.value);set('تم نسخ رابط العميل.');}catch{url.focus();url.select();set('الرابط متحدد. انسخه من الخانة.');}});
-  actions.append(copy,a);box.append(p,url,actions);review().hidden=false;review().replaceChildren(box);
-  if(scroll)review().scrollIntoView({block:'nearest'});return true;
+ function clearReview(){previewStop?.();previewStop=null;review().replaceChildren();review().hidden=true;}
+ function unmount(){
+  clearTimeout(readyTimer);readyState?.reject(Error('closed'));readyState=null;
+  for(const c of commands.values()){clearTimeout(c.timer);c.reject(Error('closed'));}commands.clear();frame=null;loaded=false;current=null;busy=false;slot().replaceChildren();slot().hidden=true;slot().inert=false;footer().hidden=true;clearReview();controls();
+ }
+ function close(){epoch++;unmount();top().hidden=true;get('step-engineer-access').hidden=true;}
+ function checkedOrigin(value){const u=new URL(value);if(u.origin!==value||u.origin===location.origin)throw Error('invalid origin');if(u.protocol!=='https:'&&!(location.hostname==='127.0.0.1'&&u.hostname==='127.0.0.1'&&u.protocol==='http:'))throw Error('invalid origin');return u.origin;}
+ addEventListener('message',event=>{
+  if(!frame||event.origin!==editorOrigin||event.source!==frame.contentWindow||!event.data)return;const d=event.data;
+  if(d.kind==='mihwar-step-boot'){
+   const target=frame,run=epoch;if(typeof d.nonce!=='string'||!/^[a-f0-9]{32}$/.test(d.nonce))return;
+   void json(route+'/editor-access?nonce='+d.nonce).then(ticket=>{if(run===epoch&&target===frame)target.contentWindow.postMessage({kind:'mihwar-step-permit',ticket},editorOrigin);}).catch(()=>{if(run===epoch){status('تعذّر تأكيد صلاحية المحرر.');readyState?.reject(Error('editor-permission'));}});return;
+  }
+  if(d.kind==='mihwar-step-ready'){readyState?.resolve();return;}
+  if(d.kind==='mihwar-step-state'){
+   if(busy)return;
+   if(d.status==='converting'){loaded=false;controls();status('جاري تحويل الملف داخل محرر STEP…');}
+   if(d.status==='loaded'){loaded=true;controls();status('الموديل جاهز. احفظه بشكل خاص قبل مشاركته.');}
+   if(d.status==='invalid'){loaded=d.usable===true;controls();status('الملف الجديد ما اتفتحش. راجع الرسالة في المحرر.');}return;
+  }
+  if(d.kind!=='mihwar-step-result'||!commands.has(d.id))return;const c=commands.get(d.id);commands.delete(d.id);clearTimeout(c.timer);d.ok?c.resolve(d.result):c.reject(Error(d.result||'editor'));
+ });
+ function command(action,extra={}){
+  if(!frame)return Promise.reject(Error('closed'));const id=String(++seq);
+  return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{commands.delete(id);reject(Error('editor-slow'));},action==='open'?180000:90000);commands.set(id,{resolve,reject,timer});frame.contentWindow.postMessage({kind:'mihwar-step-command',id,action,...extra},editorOrigin);});
+ }
+ function oldUrl(info){try{if(!/^room-[a-f0-9]{24}$/.test(info?.slug))return '';const u=new URL(info.url);return u.href===new URL('/room-3d/'+info.slug+'/',location.origin).href?u.href:'';}catch{return '';}}
+ function shareUrl(value,mode){try{const u=new URL(value);if(u.origin!==location.origin||u.search)return '';const key=new URLSearchParams(u.hash.slice(1));const pub=mode==='public';return u.pathname===(pub?'/room-3d/engineers/step-share.html':'/room-3d/engineers/')&&/^[A-Za-z0-9_-]{43}$/.test(key.get(pub?'key':'stepShare')||'')&&[...key].length===1?u.href:'';}catch{return '';}}
+ function link(href,text){return e('a',text,{href,target:'_blank',rel:'noopener noreferrer'});}
+ function track(d){current={id:d.id,rev:d.rev,slug:d.slug,title:d.title,old:oldUrl(d),pending:d.phase==='publishing'||d.state==='publishing'};}
+ async function editor(draft=null,sourceLabel='',local=null){
+  unmount();const run=++epoch;busy=true;slot().hidden=false;footer().hidden=false;
+  if(draft)track(draft);
+  const loader=e('p',draft?'جاري استرجاع الموديل والإعدادات…':'جاري تحميل محرر STEP…',{class:'step-inline-loader',role:'status'});slot().append(loader);status('جاري فتح محرر STEP…');
+  const f=e('iframe','',{title:'محرر STEP',sandbox:'allow-scripts allow-same-origin allow-downloads'});f.hidden=true;frame=f;
+  const go=new Promise((resolve,reject)=>{readyState={resolve,reject};readyTimer=setTimeout(()=>reject(Error('editor-slow')),22000);});
+  f.src=editorOrigin+'/?tool=1';slot().append(f);onEditor?.();controls();
+  try{
+   await go;if(run!==epoch)return;clearTimeout(readyTimer);readyState=null;loader.hidden=true;f.hidden=false;
+   if(draft||local){
+    const arg=draft?{name:draft.name,buffer:decode(draft.source),converted:draft.converted?decode(draft.converted):undefined,state:draft.state,flags:draft.flags}:{name:local.name,buffer:local.buffer,state:{unit:'mm',up:'y',title:local.title},flags:{}};
+    const opened=await command('open',arg);if(run!==epoch)return;if(!opened?.parts)throw Error('editor-unavailable');loaded=true;
+    status(draft?(draft.converted?'اتفتح نفس الموديل المحفوظ وإعداداته.':'اتفتح ملف المسودة القديمة من المصدر. احفظها لتثبيت الموديل والإعدادات بالصيغة الجديدة.'):'النموذج جاهز، لسه ما اتحفظش.');
+    if(draft&&shareMode==='managed')await readCurrentShare(false).catch(()=>{});
+   }else status(sourceLabel?'ده رابط قديم. ارفع ملف STEP الأصلي عشان تفتح مشروع منفصل.':'اختر ملف STEP أو STP من داخل المحرر.');
+  }catch(err){if(run===epoch){loader.hidden=false;f.hidden=true;loader.textContent=err.message==='editor-permission'?'صلاحية فتح المحرر غير متاحة.':'تعذّر فتح نموذج المشروع. ملفك المحفوظ ما اتغيرش.';status(err.message==='model-invalid'?'الهندسة المحفوظة مش مقروءة. المصدر محفوظ من غير تغيير.':'تعذّر فتح المحرر. جرّب ترجع لقائمة المشاريع أو أعد المحاولة.');}}
+  finally{if(run===epoch){busy=false;controls();}}
+ }
+ const labels={open:'مفتوح',locked:'مقفول',unknown:'حالة الرابط غير متاحة',published:'رابط قديم ثابت',publishing:'محاولة نشر قديمة معلّقة',draft:'مسودة خاصة'};
+ async function list(preserve=false){
+  const run=epoch,data=await json(route);if(run!==epoch)return null;editorOrigin=checkedOrigin(data.editorOrigin);shareMode=data.shareMode==='managed'?'managed':'disabled';top().hidden=false;
+  const dest=get('step-list');dest.replaceChildren();const item=text=>{const li=e('li',text);dest.append(li);return li;};
+  if(!Array.isArray(data.drafts))throw Error('unverified list');
+  if(!data.drafts.length)item('لسه مفيش مشروعات STEP محفوظة. افتح المحرر وحوّل ملفك، وبعدها اختر «احفظ مسودة».');
+  for(const d of data.drafts){
+   if(!idPattern.test(d.id))continue;const li=item(d.title+' · '+(labels[d.state]||'مسودة خاصة')+' ');const url=oldUrl(d);if(url)li.append(link(url,'افتح الرابط القديم'));if(d.sourceAvailable===false){li.append(e('span','الأصل غير متاح لهذه العضوية. السجل لم يتغيّر.'));continue;}li.append(b('افتح للتعديل',()=>void openDraft(d)));
+   if(canRender)li.append(b('إنشاء ريندر خاص',()=>openPrivateRender?.('stp-'+d.id)));
+  }
+  for(const x of data.rooms||[]){const li=item(x.label+' · '+(labels[x.state]||labels.unknown)+' ');li.append(b('أرفق STEP للتعديل',()=>void editor(null,x.label)));}
+  if(!Array.isArray(data.rooms))item('حالة الروابط القديمة مش متاحة حاليًا.');
+  if(!preserve)status('مكتبة STEP الخاصة. اختار مشروع أو افتح المحرر.');controls();return data;
+ }
+ async function openDraft(d){
+  if(!d?.id||!idPattern.test(d.id)||busy)return;const run=epoch;busy=true;controls();status('جاري قراءة المسودة…');
+  try{const data=await json(route+'/drafts/'+d.id);if(run===epoch)await editor({...data,phase:d.state});}
+  catch(err){if(run===epoch)status(err?.status===404?'المسودة مش متاحة لحسابك. المحرر الحالي ما اتغيرش.':'تعذّر قراءة الملف المحفوظ دلوقتي. المحرر الحالي ما اتغيرش.');}
+  finally{if(run===epoch){busy=false;controls();}}
+ }
+ async function save(){
+  const run=epoch,active=current,x=await command('snapshot');if(run!==epoch)throw Error('closed');
+  if(!(x?.buffer instanceof ArrayBuffer)||!x.buffer.byteLength)throw Error('import-required');
+  if(x.buffer.byteLength>11*1024*1024)throw Error('source-too-large');
+  const record={name:x.name,source:encode(x.buffer),...(x.converted instanceof ArrayBuffer?{converted:encode(x.converted)}:{}),state:x.state,flags:x.flags};
+  const path=route+'/drafts';const saved=active?await write(path+'/'+active.id,{...record,rev:active.rev}):await write(path,record);
+  if(!idPattern.test(saved?.id)||!Number.isSafeInteger(saved.rev))throw Error('unverified-save');
+  if(run===epoch)track(saved);return saved;
+ }
+ async function operate(task){
+  if(!frame||!loaded||busy)return;const run=epoch;busy=true;controls();
+  try{await task(run);}catch(err){if(run===epoch)status(explainError(err));}
+  finally{if(run===epoch){busy=false;controls();}}
+ }
+ function explainError(err){
+  const labels={
+   'import-required':'حمّل ملف STEP في المحرر الأول.',
+   'source-too-large':'ملف STEP أكبر من 11 MiB.',
+   'model-too-large':'الهندسة المحوّلة أكبر من حد الحفظ. جرّب نموذج أخف أو نزّل ملف STEP الأصلي.',
+   'editor-unavailable':'المحرر ما قدرش يجهّز النموذج. راجع التحويل أولًا.',
+   'editor-slow':'تجهيز النموذج أخد أطول من المتوقع. جرّب تاني بعد ما التحميل يخلص.',
+   'step_share_changed':'حالة الرابط اتغيرت. افتح أحدث حالة للمشروع.',
+   'step_save_model_first':'احفظ الموديل من المحرر الجديد قبل المشاركة.',
+   'step_recipient_unavailable':'ما قدرناش نأكد الحساب المستلم أو عضويته. راجع البريد مع مسؤول محور.',
+   'step_share_already_active':'في رابط شغال بالفعل. راجع حالته قبل الاستبدال.',
+   'step_share_unavailable':'الرابط أو المعاينة مش متاحة دلوقتي.'
+  };
+  if(labels[err?.code]||labels[err?.message])return labels[err.code]||labels[err.message];
+  if(err?.status===409)return 'المسودة اتغيرت أو المعاينة انتهت. افتح أحدث نسخة قبل المحاولة.';
+  if(err?.status===413)return 'حجم مصدر STEP أو الموديل أكبر من الحد المتاح.';
+  if(err?.status===401||err?.status===403)return 'تأكد إن الحساب لسه مسجل ومصرّح له بالعملية.';
+  if(err?.status===429)return 'خدمة STEP مشغولة مؤقتًا. جرّب بعد شوية.';
+  return 'العملية ما اتأكدتش. ما نعدّلناش المشروع المفتوح.';
+ }
+ const activePath=()=>current?route+'/drafts/'+current.id:'';
+ function shareCard(validate,active=null){
+  clearReview();review().hidden=false;const box=e('div','',{class:'step-share-compose'});review().append(box);
+  if(current?.old){const p=e('p','الرابط القديم ثابت على GitHub Pages. الإلغاء هنا يخص الروابط الجديدة فقط.');p.append(' ',link(current.old,'افتح الرابط القديم'));box.append(p);}
+  if(active){
+   box.append(e('p',`في رابط ${active.audience==='public'?'عام':'خاص'} شغال لحد ${new Date(active.expires).toLocaleString('ar')}.`));
+   const revoke=b('أوقف الرابط',async()=>{revoke.disabled=true;try{await write(validate+'/share-revoke',{});if(validate===activePath()){status('تم إلغاء الرابط. أي فتح جديد هيتمنع.');shareCard(validate);}}catch(err){if(validate===activePath())status(explainError(err));}finally{revoke.disabled=false;}});box.append(revoke);
+  }
+  const form=e('form','',{class:'step-share-compose'}),mode=e('select','',{'aria-label':'نوع المشاركة'});for(const [value,text] of [['','اختار نوع المشاركة'],['private','خاص لحساب محور محدد'],['public','عام: أي شخص معاه الرابط']])mode.append(e('option',text,{value}));
+  const time=e('select','',{'aria-label':'صلاحية الرابط'});for(const [value,text] of [['','اختار مدة الرابط'],['60','ساعة'],['1440','يوم'],['10080','أسبوع']])time.append(e('option',text,{value}));
+  const to=e('input','',{type:'email',placeholder:'البريد المسجل للمستلم',autocomplete:'off','aria-label':'بريد المستلم',hidden:''});
+  const warning=e('p','الملف الأصلي وقائمة القص مش بيتشاركوا. العرض للقراءة فقط.');
+  mode.onchange=()=>{to.hidden=mode.value!=='private';warning.textContent=mode.value==='public'?'أي شخص معاه الرابط يشوف الموديل من غير حساب. الملف الأصلي وقائمة القص مش بيتشاركوا.':'الرابط مش هيشتغل إلا من حساب محور المصرّح. الملف الأصلي وقائمة القص مش بيتشاركوا.';};
+  const next=e('button','جهّز المعاينة',{type:'submit'}),row=e('div','',{class:'step-share-choice'});row.append(mode,time,to,next);form.append(row,warning);box.append(form);
+  form.onsubmit=ev=>{ev.preventDefault();if(!mode.value||!time.value||mode.value==='private'&&!to.value.trim()){status('اختار نوع المشاركة ومدتها، واكتب البريد لو الرابط خاص.');return;}
+   const selection={audience:mode.value,minutes:Number(time.value),recipient:mode.value==='private'?to.value.trim():''};
+   void operate(async run=>{
+    next.disabled=true;slot().inert=true;status('جاري حفظ المشروع وتجهيز معاينة خاصة…');
+    try{
+     const snap=await save();if(run!==epoch)return;const route=activePath();
+     const bundle=await command('publish-bundle');if(run!==epoch)return;const model=bundle?.files?.find(x=>x.name==='model.glb');if(!model?.data?.byteLength)throw Error('editor-unavailable');
+     const plan=await write(route+'/share-prepare',{rev:snap.rev,...selection,model:encode(model.data)});if(run!==epoch)return;
+     const response=await request(route+'/share-preview',body({ticket:plan.ticket}));const view=await response.blob();if(run!==epoch)return;
+     if(plan.audience!==selection.audience||plan.minutes!==selection.minutes||!view.size)throw Error('unverified-preview');
+     showPreview(route,plan,view,!!active);
+    }finally{next.disabled=false;if(run===epoch)slot().inert=false;}
+   });
+  };
+ }
+ function showPreview(base,plan,blob,replace){
+  clearReview();review().hidden=false;const box=e('div','',{class:'step-share-compose'});review().append(box);
+  box.append(e('h3','معاينة قبل إنشاء الرابط'),e('p',plan.title+' · '+(plan.audience==='public'?'عام لأي شخص معاه الرابط':'خاص لـ '+plan.recipient)+' · '+(plan.minutes===60?'ساعة':plan.minutes===1440?'يوم':'أسبوع')));
+  const model=e('div','',{class:'step-share-model-wrap'});box.append(model);
+  if(replace)box.append(e('p','التأكيد يوقف الرابط السابق ويعمل واحد جديد.'));
+  const actions=e('div','',{class:'step-share-choice'});let deciding=false;
+  const cancel=b('إلغاء المعاينة',async()=>{if(deciding)return;deciding=true;yes.disabled=cancel.disabled=true;try{await write(base+'/share-cancel',{ticket:plan.ticket});}catch{}if(base===activePath())await readCurrentShare(true).catch(()=>shareCard(base));status('مفيش رابط جديد اتعمل.');});
+  const yes=b(plan.audience==='public'?'أكد إنشاء رابط عام':'أكد إنشاء رابط خاص',async()=>{
+   if(deciding)return;deciding=true;yes.disabled=cancel.disabled=true;
+   try{const done=await write(base+'/share-commit',{ticket:plan.ticket,confirm:true,replace});if(base!==activePath())return;const href=shareUrl(done.url,done.audience);if(!href||done.audience!==plan.audience)throw Error('unverified publication');
+    shareCard(base,done);const currentBox=review().firstElementChild;const value=e('input','',{type:'text',readonly:'','aria-label':'رابط العرض',dir:'ltr'});value.value=href;
+    currentBox.prepend(e('h3','رابط العرض جاهز'),value,b('انسخ الرابط',async()=>{try{await navigator.clipboard.writeText(href);status('تم نسخ الرابط.');}catch{value.focus();value.select();}}),link(href,'افتح العرض'));
+    status('تم إنشاء الرابط بالمدة والصلاحية اللي اخترتهم.');
+   }catch(err){if(base===activePath()){status(explainError(err));await readCurrentShare(true).catch(()=>shareCard(base));}}
+  });yes.disabled=true;actions.append(yes,cancel);box.append(actions);previewStop=window.MihwarStepShareViewer?.preview(model,blob,plan.title,ok=>{if(!deciding&&base===activePath())yes.disabled=!ok;});status('راجع العرض والصلاحية. مفيش رابط قبل التأكيد.');
+ }
+ async function readCurrentShare(show=true){const base=activePath();if(!base||shareMode!=='managed')return;
+  const {active}=await json(base+'/share-status');if(base===activePath()&&(show||active||current?.old))shareCard(base,active);
  }
  async function manageGrant(canManage){
   const panel=get('step-engineer-access'),label=get('step-engineer-state'),toggle=get('step-engineer-toggle'),run=epoch;panel.hidden=!canManage;if(!canManage)return;
-  const render=data=>{if(!data||typeof data.engineer!=='string'||typeof data.enabled!=='boolean')throw Error();label.textContent=data.engineer+' · '+(data.enabled?'الصلاحية مفعّلة':'الصلاحية مقفولة');toggle.textContent=data.enabled?'أوقف صلاحية المهندس':'فعّل صلاحية المهندس';toggle.disabled=false;
-   toggle.onclick=async()=>{const at=epoch;toggle.disabled=true;try{const confirmed=await send(grantRoute,'POST',{enabled:!data.enabled});if(at===epoch)render(confirmed);}catch{if(at===epoch){label.textContent='تعذّر تأكيد حالة الصلاحية. افتح القسم من جديد قبل المحاولة.';toggle.disabled=true;}}};
-  };
-  toggle.disabled=true;toggle.onclick=null;label.textContent='جاري قراءة صلاحية المهندس…';
-  try{const state=await json(grantRoute);if(run===epoch)render(state);}catch{if(run===epoch)label.textContent='حالة صلاحية المهندس مش متاحة الآن.';}
+  function draw(data){if(typeof data?.engineer!=='string'||typeof data.enabled!=='boolean')throw Error();label.textContent=data.engineer+' · '+(data.enabled?'الصلاحية مفعّلة':'الصلاحية مقفولة');toggle.textContent=data.enabled?'أوقف صلاحية المهندس':'فعّل صلاحية المهندس';toggle.disabled=false;toggle.onclick=async()=>{toggle.disabled=true;try{const out=await write(grantRoute,{enabled:!data.enabled});if(run===epoch)draw(out);}catch{if(run===epoch)label.textContent='تعذّر تأكيد التغيير. افتح القسم تاني.';}};}
+  toggle.disabled=true;label.textContent='جاري قراءة الصلاحية…';try{const x=await json(grantRoute);if(run===epoch)draw(x);}catch{if(run===epoch)label.textContent='حالة صلاحية المهندس مش متاحة.';}
  }
- function line(text){const li=document.createElement('li');li.append(document.createTextNode(text+' '));get('step-list').append(li);return li;}
- function button(label,cb){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=cb;return b;}
- async function list(preserve=false){const run=epoch,d=await json(route);if(run!==epoch)return;editorOrigin=checkOrigin(d.editorOrigin);top().hidden=false;get('step-list').replaceChildren();const labels={open:'مفتوح',locked:'مقفول',unknown:'الحالة غير متاحة',published:'تم الإرسال للنشر',publishing:'حالة النشر قيد المراجعة',draft:'مسودة خاصة'};
-  for(const x of d.rooms||[]){const li=line(x.label+' · '+(labels[x.state]||labels.unknown));li.append(button('أرفق STEP للتعديل',()=>editor(null,x.label)));}
-  if(!Array.isArray(d.rooms))line('حالة الروابط القديمة مش متاحة حالياً.');
-  for(const x of d.drafts){const li=line(x.title+' · '+labels[x.state]);const link=x.state==='published'&&displayedLink(x);if(link)li.append(link,document.createTextNode(' '));if(allowRender)li.append(button('إنشاء ريندر خاص',()=>openPrivateRender?.('stp-'+x.id)));li.append(button('افتح للتعديل',async()=>{const old=epoch;try{const x2=await json(route+'/drafts/'+x.id);if(old===epoch)editor({...x2,phase:x.state},null);}catch{if(old===epoch)set('المسودة مش متاحة.');}}));}
-  if(!preserve)set(d.fixture?'نسخة اختبار محلية. مفيش نشر على الإنترنت.':'اختار مشروع أو افتح محرر STEP.');return d;
- }
- async function save(){const active=current,run=epoch;const x=await command('snapshot');if(run!==epoch)throw Error('closed');
-  if(!(x?.buffer instanceof ArrayBuffer)||x.buffer.byteLength<1)throw Error('import-required');
-  if(x.buffer.byteLength>11*1024*1024)throw Error('source-too-large');
-  const draft={name:x.name,source:encode(x.buffer),state:x.state,flags:x.flags};const saved=active?await send(route+'/drafts/'+active.id,'POST',{...draft,rev:active.rev}):await send(route+'/drafts','POST',draft);if(run===epoch)rememberDraft(saved);return {...saved,access:x.flags};
- }
- const explain=e=>{
-  if(e?.message==='import-required')return 'حمّل ملف STEP في المحرر الأول، وبعدين جرّب النشر.';
-  if(e?.message==='source-too-large')return 'ملف STEP أكبر من حد الحفظ الحالي (11 ميجابايت). استخدم نسخة أخف من الملف.';
-  if(e?.message==='editor-unavailable')return 'المحرر ما قدرش يجهّز نموذج العرض. جرّب إعادة التحويل أولًا، أو جرّب نسخة أخف.';
-  if(e?.message==='editor slow')return 'تجهيز النموذج أخد وقت أطول من المتوقع. استنى لحد ما التحميل يخلص وجرب من جديد.';
-  if(e?.status===401||e?.status===403)return 'اتأكد إنك مسجل دخول وإن صلاحية النشر مفعّلة للحساب.';
-  if(e?.status===413)return 'حجم النموذج أو ملفات العرض أكبر من الحد المسموح. جرّب نسخة أخف.';
-  if(e?.status===409)return 'المسودة اتحركت أو معاينة النشر انتهت. افتح أحدث نسخة قبل المحاولة.';
-  if(e?.status===429)return 'الخدمة مشغولة مؤقتًا. ما اتعملش نشر. حاول تاني بعد شوية.';
-  if(e?.status===400)return 'في إعداد أو ملف عرض مش مقبول. راجع اسم المشروع والنموذج وجرب تاني.';
-  return 'ما اتأكدناش من تجهيز معاينة النشر. افتح أحدث نسخة قبل المحاولة.';
- };
- get('step-new').onclick=()=>editor(null,null);
- const privateRender=async()=>{
-  const run=epoch;if(!allowRender||!editorReady||busy)return;
-  if(current?.id){openPrivateRender?.('stp-'+current.id);return;}
-  busy=true;actionButtons(false);set('جاري حفظ ملف STEP الخاص قبل فتح استوديو الرندر…');
-  try{const saved=await save();if(run===epoch)openPrivateRender?.('stp-'+saved.id);}
-  catch(e){if(run===epoch)set(explain(e));}finally{if(run===epoch){busy=false;actionButtons(true);}}
- };
- for(const id of ['step-render','step-render-bottom'])get(id).onclick=privateRender;
- get('step-save').onclick=async()=>{const run=epoch;actionButtons(false);review().hidden=true;try{await save();if(run!==epoch)return;await list(true);if(run!==epoch)return;if(clientUrl(current))showClient(current,{pending:false,scroll:false});set('المسودة اتحفظت بشكل خاص.');}catch(e){if(run===epoch)set(explain(e));}finally{if(run===epoch)actionButtons(true);}};
- const prepare=async()=>{
-  const run=epoch;if(!frame||slot().inert||busy)return;
-  if(clientUrl(current)){showClient(current,{pending:false});set('اللينك المنشور محفوظ. عشان تعمل لينك جديد، ابدأ مسودة جديدة.');return;}
-  if(!editorReady)return;
-  if(current?.pending){set('محاولة النشر السابقة لسه قيد التحقق. افتح حالة المشروع من القائمة قبل أي محاولة جديدة.');return;}
-  busy=true;actionButtons(false);slot().inert=true;let reviewing=false;review().hidden=true;set('جاري تجهيز معاينة النشر…');
-  try{
-   const saved=await save();if(run!==epoch)return;
-   if(clientUrl(saved)){showClient(saved,{pending:false});set('الرابط المنشور محفوظ.');return;}
-   if(saved.state==='publishing'){set('محاولة النشر السابقة لسه قيد التحقق. ما تضغطش نشر تاني لنفس المشروع.');return;}
-   const out=await command('publish-bundle');if(run!==epoch)return;
-   const path=route+'/drafts/'+saved.id;
-   const ready=await send(path+'/prepare','POST',{rev:saved.rev,files:out.files.map(x=>({name:x.name,data:encode(x.data)}))});if(run!==epoch)return;
-   if(!clientUrl(ready)||ready.slug!==saved.slug||typeof ready.ticket!=='string'||typeof ready.digest!=='string')throw Error('unverified preview');
-   reviewing=true;review().hidden=false;review().replaceChildren();const text=document.createElement('p');text.textContent=(ready.fixture?'محاكاة نشر محلية فقط: ':'أي شخص معاه اللينك يقدر يشوفه: ')+ready.title;const link=document.createElement('code');link.dir='ltr';link.textContent=ready.url;review().append(text,link);if(saved.access?.off||saved.access?.until){const access=document.createElement('p');access.textContent=saved.access.off?'إعدادات المشروع بتخلي الرابط مقفول على العميل. راجعها لو عايز يبدأ مفتوح.':'إعدادات المشروع بتقفل الرابط تلقائيًا في '+saved.access.until+'.';review().append(access);}
-   let deciding=false;const yes=button(ready.fixture?'أكد النشر التجريبي':'أكد نشر رابط العميل',async()=>{
-    if(deciding||run!==epoch)return;deciding=true;yes.disabled=true;cancel.disabled=true;set('جاري تسجيل نشر رابط العميل…');
-    try{
-     let done,readBack=false;
-     try {done=await send(path+'/publish','POST',{ticket:ready.ticket,digest:ready.digest,confirm:true});}
-     catch(err){const status=await json(path).catch(()=>null);if(status?.slug!==ready.slug||clientUrl(status)!==ready.url)throw err;done=status;readBack=true;}
-     if(run!==epoch)return;
-     if(done.url!==ready.url||!clientUrl({...ready,url:done.url}))throw Error('unverified publication');
-     current={...current,url:done.url,...(Number.isInteger(done.rev)?{rev:done.rev}:{})};busy=false;showClient(current,{fixture:ready.fixture===true});slot().inert=false;actionButtons(true);
-     const workspace=await list(true).catch(()=>null);if(run===epoch){const row=workspace?.drafts?.find(d=>d.id===saved.id&&d.rev===saved.rev+2&&clientUrl(d)===ready.url);if(row&&current?.id===row.id)current.rev=row.rev;set(ready.fixture?'النشر التجريبي تم. الرابط محلي فقط.':readBack?'اتأكدنا من رابط العميل من حالة المشروع.':'رابط العميل اتعمل واتحفظ.');}
-    }catch(err){if(run===epoch){yes.disabled=true;current={...current,pending:true};busy=false;slot().inert=false;actionButtons(true);await list(true).catch(()=>{});if(run!==epoch)return;set(err?.status===409?'معاينة النشر انتهت أو العملية لسه قيد التحقق. ارجع لأحدث مسودة قبل المحاولة.':'ما اتأكدناش من النشر. ما تعيدش النشر قبل ما تفتح حالة المشروع من جديد.');}}
-   });
-   const cancel=button('إلغاء',async()=>{if(deciding||run!==epoch)return;deciding=true;yes.disabled=true;cancel.disabled=true;try{await send(path+'/cancel','POST',{ticket:ready.ticket});if(run!==epoch)return;review().hidden=true;review().replaceChildren();busy=false;slot().inert=false;actionButtons(true);set('النشر اتلغى؛ المسودة لسه خاصة.');}catch{if(run===epoch){review().hidden=true;busy=false;slot().inert=false;actionButtons(true);set('ما اتأكدناش من إلغاء المعاينة. ما اتبعتش طلب للنشر.');}}});review().append(yes,cancel);
-   set('راجع الاسم واللينك قبل التأكيد.');review().scrollIntoView({block:'nearest'});yes.focus({preventScroll:true});
-  }catch(e){if(run===epoch)set(explain(e));}finally{if(run===epoch&&!reviewing){busy=false;slot().inert=false;actionButtons(true);}}
- };
- get('step-prepare').onclick=prepare;const bottom=get('step-prepare-bottom');if(bottom)bottom.onclick=prepare;
- return {close,presentEditor(on){if(!frame)return;slot().hidden=!on;if(on)note().setAttribute('aria-live','off');else note().removeAttribute('aria-live');if(footer())footer().hidden=!on;if(!on&&!busy){review().hidden=true;slot().inert=false;}actionButtons(on&&!slot().inert&&editorReady);},async show({engineer=false,canManage=false,privateRender=false}={}){allowRender=privateRender;route=engineer?engineerRoute:ownerRoute;try{await list();await manageGrant(canManage);}catch{set('مشروعات STEP مش متاحة دلوقتي.');}},async openLocalStep(source){if(!(source?.buffer instanceof ArrayBuffer)||source.buffer.byteLength<1||source.buffer.byteLength>12000000||typeof source.name!=='string'||source.name.length>150||!source.name.endsWith('.step'))throw Error('source');const run=epoch;route=ownerRoute;await list();if(run!==epoch)return;return editor(null,null,source);}};
+ get('step-new').onclick=()=>void editor();
+ get('step-save').onclick=()=>void operate(async run=>{status('جاري حفظ STEP والموديل والإعدادات بشكل خاص…');await save();if(run!==epoch)return;await list(true).catch(()=>{});if(run===epoch)status('المسودة اتحفظت بشكل خاص.');});
+ const launch=()=>void operate(async run=>{status('جاري حفظ آخر تعديلاتك قبل فتح استوديو الرندر…');const saved=await save();if(run===epoch)openPrivateRender?.('stp-'+saved.id);});
+ for(const id of ['step-render','step-render-bottom'])if(get(id))get(id).onclick=launch;
+ const share=()=>void operate(async run=>{if(shareMode!=='managed')return;clearReview();status('جاري تجهيز إعدادات المشاركة…');if(!current){await save();if(run!==epoch)return;}await readCurrentShare(true);if(run===epoch)status('اختار نوع المشاركة ومدة الرابط.');});
+ for(const id of ['step-prepare','step-prepare-bottom'])get(id).onclick=share;
+ return {close,presentEditor(on){if(!frame)return;slot().hidden=!on;footer().hidden=!on;controls();},async show({engineer=false,canManage=false,privateRender=false}={}){canRender=privateRender;route=engineer?engineerRoute:ownerRoute;try{await list();await manageGrant(canManage);}catch{status('مشروعات STEP مش متاحة دلوقتي.');}},async openLocalStep(source){if(!(source?.buffer instanceof ArrayBuffer)||!source.buffer.byteLength||source.buffer.byteLength>11*1024*1024||typeof source.name!=='string'||!(/\.st(?:e)?p$/i.test(source.name)))throw Error('source');route=ownerRoute;await list();return editor(null,'',source);}};
 };

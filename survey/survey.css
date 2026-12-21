@@ -2,3 +2,4 @@
 
 @media(max-width:460px){svg .svg-small{font-size:24px}svg .svg-text{font-size:22px}.wall-hit{stroke-width:34}.wall-label{stroke-width:1.75}.tableWrap table{min-width:0;table-layout:fixed}.tableWrap th,.tableWrap td{padding:5px 4px;overflow-wrap:anywhere}.tableWrap th:first-child{width:26%}.tableWrap th:nth-child(2){width:34%}.tableWrap th:nth-child(3){width:40%}}
 @media(max-width:460px){input:not([type=checkbox]),select,textarea{font-size:16px}.geometry label,.featureForm label{min-width:0}.geometry select,.featureForm select{width:100%}}
+@media(max-width:460px){.project .row label.wide{flex:1 1 100%;min-width:0}.project .row label.wide>input,.project .row label.wide>select{width:100%;min-width:0}.project .row label.upload{min-width:0;max-width:100%}.project .row label.upload>input{max-width:100%}}

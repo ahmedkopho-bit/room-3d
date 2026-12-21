@@ -1,0 +1,5 @@
+html.mw-shortcut-wait body{visibility:hidden}
+html.mw-shortcut-wait body .mw-shortcut-notice{visibility:visible;position:fixed;inset:1rem 1rem auto;max-width:38rem;background:#faf9f3;color:#25362b;padding:1rem;border:1px solid #becbbc;border-radius:.75rem;z-index:2147480000;font:16px/1.6 system-ui,sans-serif}
+html.mw-shortcut-wait .mw-shortcut-notice a{color:#25543c}
+
+#t5.mw-workshop-cut-closed [data-mw-workshop-scope=cut],#t5.mw-workshop-nest-closed [data-mw-workshop-scope=nest]{display:none!important}

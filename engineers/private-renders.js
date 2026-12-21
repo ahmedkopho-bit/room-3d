@@ -83,11 +83,11 @@
    const run=alive,current=project, target=scene;sourceRevision=null;create.disabled=true;preview?.destroy();preview=null;target.dataset.empty='';target.replaceChildren(el('p','جاري تحميل ملف STEP…'));
    if(!current.canReadSource){target.replaceChildren(el('p','ملف STEP الأصلي غير متاح لهذا المشروع.'));return;}
    try{
-    const response=await request(parent(current.id)+'/source');const revision=response.headers.get('X-Mihwar-Source-Revision'),up=response.headers.get('X-Mihwar-Source-Up');const buffer=await response.arrayBuffer();if(run!==alive)return;
+    const response=await request(parent(current.id)+'/source'+(window.MihwarStepMesh?'?view=converted':''));const revision=response.headers.get('X-Mihwar-Source-Revision'),up=response.headers.get('X-Mihwar-Source-Up'),format=response.headers.get('X-Mihwar-Source-Format');const buffer=await response.arrayBuffer();if(run!==alive)return;
     if(!revision||!/^[a-f0-9]{64}$/.test(revision))throw Error('source_unavailable');if(['y','z'].includes(up)&&!entry)settingsApply({...settings,up});
     try{preview=window.MihwarPrivateRenderEngine.mount(target,{onCamera:v=>{for(const [key,val] of Object.entries(v))controls[key].value=val;settings={...renderSettings(),...v};}});}catch{throw Error('webgl');}
-    preview.update(settings);const result=await preview.load(buffer,status=>{if(run===alive)report(status==='engine'?'جاري تجهيز محرك STEP…':'جاري قراءة هندسة ملف STEP…','busy');});if(run!==alive)return;
-    delete target.dataset.empty;sourceRevision=revision;create.disabled=!current.canWrite;report('الموديل جاهز · '+result.parts+' أجزاء','success');
+    preview.update(settings);const result=await preview.load(buffer,status=>{if(run===alive)report(status==='engine'?'جاري تجهيز محرك STEP…':'جاري قراءة هندسة ملف STEP…','busy');},{format});if(run!==alive)return;
+    delete target.dataset.empty;sourceRevision=revision;create.disabled=!current.canWrite;report((format==='mihwar-mesh-v2'?'الموديل المحفوظ جاهز':'الموديل جاهز')+' · '+result.parts+' أجزاء','success');
    }catch(err){if(run===alive){preview?.destroy();preview=null;target.replaceChildren(el('p','معاينة المجسم غير متاحة.'));if(phase!=='saving')fail(err,'تعذّر فتح ملف STEP.',()=>void loadModel());}}
   }
   function gallery(){

@@ -112,7 +112,7 @@ function attachSite(){
  const type=$('rsType'),show=()=>{const t=type.value;$('rsCeilingLabel').hidden=t!=='gypsum';siteFields.forEach(id=>{const hide=t==='none'||t==='gypsum'&&id==='rsHeight'||opening(t)&&id==='rsDepth'||['door','skirting'].includes(t)&&id==='rsBottom';$(id).closest('label').hidden=hide;$(id).disabled=hide;});$('rsWidthText').textContent=opening(t)?'عرض الفتحة الإنشائية مم':'العرض على الحيطة مم';$('rsHeightText').textContent=opening(t)?'ارتفاع الفتحة الإنشائية مم':'ارتفاع العنصر مم';$('rsBottomLabel').querySelector('span').textContent=t==='gypsum'?'من الأرض لأسفل الجبس مم':'من الأرض لأسفل العنصر مم';};show();type.onchange=show;
  function warn(m){$('rsStatus').textContent=m;$('rsStatus').classList.add('rpError');}
  $('rpSiteForm').onsubmit=e=>{e.preventDefault();const g=footprint(),t=type.value;if(g.error||siteBound&&siteBound!==siteSig(g))return;if(site.length>=48){warn('الحد الأقصى ٤٨ سجلًا للموقع.');return;}const wall=+$('rsWall').value;let [offset,width,depth,bottom,height]=siteFields.map(raw);if(opening(t))depth=1;if(['door','skirting'].includes(t))bottom=0;const r=t==='none'?{t,wall}:t==='gypsum'?{t,wall,offset,width,depth,bottom}:{t,wall,offset,width,depth,bottom,height};const error=validateSite(r,g,site);if(error){warn(error);return;}site.push(r);siteBound=siteSig(g);siteFields.forEach(id=>$(id).value='');render();};
- $('rsReset').onclick=()=>window.MihwarKitchenUI.ask('تمسح تفاصيل الموقع المسجّلة؟',()=>{site=[];siteBound=null;render();});
+ $('rsReset').onclick=()=>{if(confirm('تمسح تفاصيل الموقع المسجّلة؟')){site=[];siteBound=null;render();}};
  $('rsSave').onclick=()=>{const g=footprint();if(g.error||siteBound&&siteBound!==siteSig(g))return;download(JSON.stringify({format:'step-tool-survey-v1',room:{p:g.p,h:g.h,mode:shape.value},features:site},null,2),'application/json','room-survey-mm-reference.json');};
  $('rpImportOpen').onclick=()=>{$('rpSite').open=true;$('rsLoad').click();};
  $('rsLoad').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{
@@ -121,12 +121,12 @@ function attachSite(){
   const orth=pts.every((a,i)=>a.x===pts[(i+1)%pts.length].x||a.y===pts[(i+1)%pts.length].y);const rect=JSON.stringify(pts)===JSON.stringify([{x:0,y:0},{x:g.W,y:0},{x:g.W,y:g.L},{x:0,y:g.L}]);
   const m=old?(rect?'rect':orth?'jog':'custom'):j.room.mode;if(!['rect','jog','custom'].includes(m)||m==='rect'&&!rect||m==='jog'&&!orth)throw Error('شكل الغرفة في ملف رفع المقاس غير صالح.');
   const ok=[];for(const r of j.features){const err=validateSite(r,g,ok);if(err)throw Error(err);const {t,wall,offset,width,depth,bottom,height}=r;if(opening(t)&&depth!==1||['door','skirting'].includes(t)&&bottom!==0)throw Error('قياس الفتحة أو النعلة غير صالح.');ok.push(t==='none'?{t,wall}:t==='gypsum'?{t,wall,offset,width,depth,bottom}:{t,wall,offset,width,depth,bottom,height});}
-  window.MihwarKitchenUI.ask('استيراد رفع المقاس يستبدل البلان وتفاصيل الموقع الحالية. تكمّل؟',()=>{
+  if(!confirm('استيراد رفع المقاس يستبدل البلان وتفاصيل الموقع الحالية. تكمّل؟'))return;
   $('t6w').value=g.W;$('t6l').value=g.L;$('t6h').value=g.h;shape.value=m;
   if(m==='custom'){count.value=pts.length;rows(pts.length,pts);}if(m==='jog')$('t6poly').value=pts.map(q=>q.x+','+q.y).join('; ');
   site=ok;siteBound=site.length?siteSig(g):null;sync();
   if($('t6')&&m==='jog')$('t6polyapply').click();else if($('t6')&&m==='rect')$('t6h').dispatchEvent(new Event('change'));
-  $('rsStatus').textContent='تم استيراد البلان وتفاصيل الموقع. راجعها وابدأ التصميم على نفس المقاسات.';if(surveyView)$('kpSection').hidden=false;});
+  $('rsStatus').textContent='تم استيراد البلان وتفاصيل الموقع. راجعها وابدأ التصميم على نفس المقاسات.';if(surveyView)$('kpSection').hidden=false;
  }catch(x){warn(x instanceof SyntaxError?'ملف رفع المقاس غير صالح.':x.message);}};
 }
 function roomStep(g){
@@ -167,25 +167,6 @@ new MutationObserver(()=>{if(root.offsetWidth&&shape.value!=='custom'&&(shape.va
 $('t6roommode').addEventListener('change',()=>{if(shape.value!=='custom'&&(shape.value==='jog')!==($('t6roommode').value==='poly'))reflectLegacy();});
 $('t6jsonin')?.addEventListener('change',()=>setTimeout(()=>{if(shape.value!=='custom')reflectLegacy();},250));
 root.roomPlanSnapshot=()=>({room:footprint(),shape:shape.value});
-// Keep legacy JSON intact; the project library restores the exact saved plan and site data.
-root.kitchenCaptureRoom=()=>{const g=footprint();return g.error||(site.length&&siteBound!==siteSig(g))?null:{p:g.p,h:g.h,mode:shape.value,features:site};};
-root.kitchenReadRoom=(input)=>{
- if(!input||!Array.isArray(input.p)||input.p.length>24||!Array.isArray(input.features??[])||(input.features?.length||0)>48)throw Error('بيانات البلان المحفوظ غير صالحة.');
- const pts=input.p.map(q=>({x:q?.x,y:q?.y})),g=validate(pts,0,0,input.h,false);if(g.error)throw Error(g.error);
- const ortho=pts.every((a,i)=>a.x===pts[(i+1)%pts.length].x||a.y===pts[(i+1)%pts.length].y);
- const rect=JSON.stringify(pts)===JSON.stringify([{x:0,y:0},{x:g.W,y:0},{x:g.W,y:g.L},{x:0,y:g.L}]);
- const mode=input.mode??(rect?'rect':ortho?'jog':'custom');
- if(!['rect','jog','custom'].includes(mode)||mode==='rect'&&!rect||mode==='jog'&&!ortho)throw Error('شكل البلان المحفوظ غير صالح.');
- const features=[];for(const r of input.features??[]){if(!r||typeof r!=='object')throw Error('فيه عنصر موقع غير صالح.');const err=validateSite(r,g,features);if(err)throw Error(err);const {t,wall,offset,width,depth,bottom,height}=r;if(opening(t)&&depth!==1||['door','skirting'].includes(t)&&bottom!==0)throw Error('قياس الفتحة أو النعلة غير صالح.');features.push(t==='none'?{t,wall}:t==='gypsum'?{t,wall,offset,width,depth,bottom}:{t,wall,offset,width,depth,bottom,height});}
- return {g,mode,features};
-};
-root.kitchenApplyRoom=({g,mode,features})=>{
- $('t6w').value=g.W;$('t6l').value=g.L;$('t6h').value=g.h;shape.value=mode;
- if(mode==='custom'){count.value=g.p.length;rows(g.p.length,g.p);}if(mode==='jog')$('t6poly').value=g.p.map(q=>q.x+','+q.y).join('; ');
- site=features;siteBound=site.length?siteSig(g):null;sync();
-};
-root.kitchenBlankRoom=()=>{shape.value='rect';for(const id of ['t6w','t6l','t6h','t6poly'])$(id).value='';site=[];siteBound=null;sync();};
-
 attachSite();rows(5,[]);reflectLegacy();
 if(surveyView){$('rpHeading').textContent='رفع مقاسات';$('rpSurveyActions').hidden=false;$('kpSection').hidden=true;$('rpMeasure').href='ar-measure.html?return=plan&survey=1';$('rpOpenFurniture').onclick=()=>{$('kpSection').hidden=false;$('kpSection').scrollIntoView();};}
 $('rpMeasure').hidden=!window.isSecureContext||!['https:','http:'].includes(location.protocol);
@@ -199,7 +180,7 @@ if(!$('t6')&&new URLSearchParams(location.search).get('measure')==='done'){
   const g=validate(pts,w,l,h,!isPoly);if(g.error)throw Error();
   $('t6w').value=g.W;$('t6l').value=g.L;$('t6h').value=g.h;shape.value=isPoly?'jog':'rect';
   if(isPoly)$('t6poly').value=pts.map(q=>q.x+','+q.y).join('; ');sync();
-  note.dataset.transferred='true';note.textContent=String(j.source).startsWith('webxr')?'تم نقل قياس AR التقريبي. راجع المقاسات بالمتر قبل تصدير DXF.':'تم نقل المقاسات اليدوية. راجع البلان ثم صدّر DXF.';
+  note.textContent=String(j.source).startsWith('webxr')?'تم نقل قياس AR التقريبي. راجع المقاسات بالمتر قبل تصدير DXF.':'تم نقل المقاسات اليدوية. راجع البلان ثم صدّر DXF.';
  }catch(e){note.textContent='ما وصلش قياس صالح للبلان. استبدل أرقام المثال بمقاسات غرفتك قبل التصدير.';exportBtn.disabled=stepBtn.disabled=true;}
 }
 })();

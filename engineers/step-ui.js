@@ -1,7 +1,7 @@
 'use strict';
 window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
  const ownerRoute='/api/owner/step/workspace', engineerRoute='/api/engineer/step/workspace',grantRoute='/api/owner/step/engineer-access';
- let route=ownerRoute,editorOrigin='',shareMode='disabled',canRender=false,epoch=0,seq=0,frame=null,loaded=false,readyState=null,readyTimer=null,current=null,busy=false,previewStop=null;
+ let route=ownerRoute,privateOnly=false,editorOrigin='',shareMode='disabled',canRender=false,epoch=0,seq=0,frame=null,loaded=false,readyState=null,readyTimer=null,current=null,busy=false,previewStop=null;
  const commands=new Map(),top=()=>get('step-tools'),slot=()=>get('step-frame-slot'),note=()=>get('step-status'),review=()=>get('step-publish-review'),footer=()=>get('step-publish-footer');
  const encode=value=>{const bytes=value instanceof Uint8Array?value:new Uint8Array(value);let out='';for(let p=0;p<bytes.length;p+=0x6000)out+=btoa(String.fromCharCode(...bytes.subarray(p,p+0x6000)));return out;};
  const decode=s=>{const raw=atob(s),output=new Uint8Array(raw.length);for(let p=0;p<raw.length;p++)output[p]=raw.charCodeAt(p);return output.buffer;};
@@ -15,8 +15,8 @@ window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
   const on=!!frame&&loaded&&!busy&&!slot().hidden;
   get('step-save').disabled=!on||!!current?.pending;
   for(const key of ['step-render','step-render-bottom']){const x=get(key);if(x){x.hidden=!canRender;x.disabled=!on;}}
-  for(const key of ['step-prepare','step-prepare-bottom']){const x=get(key);if(x){x.hidden=shareMode!=='managed';x.disabled=!on;x.textContent='معاينة ومشاركة';}}
-  const sr=get('step-publish-help');if(sr){sr.textContent=shareMode==='managed'?'اختار مين يقدر يشوف العرض، وحدد وقت الانتهاء. مفيش رابط قبل تأكيدك.':'مشاركة الروابط الجديدة مش مفعّلة دلوقتي. الحفظ الخاص يظل متاح.';sr.hidden=!frame;}
+  for(const key of ['step-prepare','step-prepare-bottom']){const x=get(key);if(x){x.hidden=privateOnly||shareMode!=='managed';x.disabled=!on;x.textContent='معاينة ومشاركة';}}
+  const sr=get('step-publish-help');if(sr){sr.textContent=!privateOnly&&shareMode==='managed'?'اختار مين يقدر يشوف العرض، وحدد وقت الانتهاء. مفيش رابط قبل تأكيدك.':'مشاركة الروابط الجديدة مش مفعّلة دلوقتي. الحفظ الخاص يظل متاح.';sr.hidden=!frame;}
  }
  function clearReview(){previewStop?.();previewStop=null;review().replaceChildren();review().hidden=true;}
  function unmount(){
@@ -68,7 +68,7 @@ window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
  }
  const labels={open:'مفتوح',locked:'مقفول',unknown:'حالة الرابط غير متاحة',published:'رابط قديم ثابت',publishing:'محاولة نشر قديمة معلّقة',draft:'مسودة خاصة'};
  async function list(preserve=false){
-  const run=epoch,data=await json(route);if(run!==epoch)return null;editorOrigin=checkedOrigin(data.editorOrigin);shareMode=data.shareMode==='managed'?'managed':'disabled';top().hidden=false;
+  const run=epoch,data=await json(route);if(run!==epoch)return null;editorOrigin=checkedOrigin(data.editorOrigin);shareMode=!privateOnly&&data.shareMode==='managed'?'managed':'disabled';top().hidden=false;
   const dest=get('step-list');dest.replaceChildren();const item=text=>{const li=e('li',text);dest.append(li);return li;};
   if(!Array.isArray(data.drafts))throw Error('unverified list');
   if(!data.drafts.length)item('لسه مفيش مشروعات STEP محفوظة. افتح المحرر وحوّل ملفك، وبعدها اختر «احفظ مسودة».');
@@ -177,7 +177,7 @@ window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
  get('step-save').onclick=()=>void operate(async run=>{status('جاري حفظ STEP والموديل والإعدادات بشكل خاص…');await save();if(run!==epoch)return;await list(true).catch(()=>{});if(run===epoch)status('المسودة اتحفظت بشكل خاص.');});
  const launch=()=>void operate(async run=>{status('جاري حفظ آخر تعديلاتك قبل فتح استوديو الرندر…');const saved=await save();if(run===epoch)openPrivateRender?.('stp-'+saved.id);});
  for(const id of ['step-render','step-render-bottom'])if(get(id))get(id).onclick=launch;
- const share=()=>void operate(async run=>{if(shareMode!=='managed')return;clearReview();status('جاري تجهيز إعدادات المشاركة…');if(!current){await save();if(run!==epoch)return;}await readCurrentShare(true);if(run===epoch)status('اختار نوع المشاركة ومدة الرابط.');});
+ const share=()=>void operate(async run=>{if(privateOnly||shareMode!=='managed')return;clearReview();status('جاري تجهيز إعدادات المشاركة…');if(!current){await save();if(run!==epoch)return;}await readCurrentShare(true);if(run===epoch)status('اختار نوع المشاركة ومدة الرابط.');});
  for(const id of ['step-prepare','step-prepare-bottom'])get(id).onclick=share;
- return {close,presentEditor(on){if(!frame)return;slot().hidden=!on;footer().hidden=!on;controls();},async show({engineer=false,canManage=false,privateRender=false}={}){canRender=privateRender;route=engineer?engineerRoute:ownerRoute;try{await list();await manageGrant(canManage);}catch{status('مشروعات STEP مش متاحة دلوقتي.');}},async openLocalStep(source){if(!(source?.buffer instanceof ArrayBuffer)||!source.buffer.byteLength||source.buffer.byteLength>11*1024*1024||typeof source.name!=='string'||!(/\.st(?:e)?p$/i.test(source.name)))throw Error('source');route=ownerRoute;await list();return editor(null,'',source);}};
+ return {close,presentEditor(on){if(!frame)return;slot().hidden=!on;footer().hidden=!on;controls();},async show({engineer=false,canManage=false,privateRender=false,privateDraft=false}={}){privateOnly=privateDraft===true;canRender=privateRender;route=engineer?engineerRoute:ownerRoute;try{await list();await manageGrant(canManage);}catch{status('مشروعات STEP مش متاحة دلوقتي.');}},async openLocalStep(source){if(!(source?.buffer instanceof ArrayBuffer)||!source.buffer.byteLength||source.buffer.byteLength>11*1024*1024||typeof source.name!=='string'||!(/\.st(?:e)?p$/i.test(source.name)))throw Error('source');route=ownerRoute;privateOnly=false;await list();return editor(null,'',source);}};
 };

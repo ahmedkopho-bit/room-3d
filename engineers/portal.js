@@ -3,16 +3,20 @@
  if(window.top!==window.self){document.body.replaceChildren();return;}
  const ownerEntry=new URLSearchParams(location.search).get('mode')==='owner';
  const apiOrigin='https://mihwar-engineers-staging.onrender.com', get=x=>document.getElementById(x);
+ let privateRendersEnabled=false,privateRendersUI=null,engineLoad=null;
  let designBoot=false,access=null,owner=false,shown=null,epoch=0,projectPage=null,draftPage=null,revisionCount=0,stepEnabled=false,stepFull=false,stepSeq=0,activeTile=null;
  const signInTitle=ownerEntry?'دخول المالك':'دخول المهندسين';
- const marker='mihwar_owner_device_v1', cookiePath=location.pathname.replace(/index\.html$/,'').replace(/\/?$/,'/'), flowKey='mihwar.owner.handoff.v1', canonical=new URL(location.pathname+location.search,location.origin);
+ const marker='mihwar_owner_device_v1', cookiePath=location.pathname.replace(/index\.html$/,'').replace(/\/?$/,'/'), flowKey='mihwar.owner.handoff.v1';
+ const tabKey='mihwar.tab.selector.v1',tabTransfer='mihwar.tab.handoff.v1',renderReturn='mihwar.tab.render-return.v1';
+ function stored(k,value){try{if(value===undefined)return sessionStorage.getItem(k);if(value===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,value);}catch{}return null;}
+ function keepRenderReturn(){const d=window.MihwarPrivateRenders?.readLink();if(d)stored(renderReturn,JSON.stringify(d));else stored(renderReturn,null);}
  const unpadded=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
  const random=()=>unpadded(crypto.getRandomValues(new Uint8Array(32))), valid=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{43}$/.test(s);
  const stay=get('stay-device');let deviceEnabled=false,activeDevice=false;
  const marked=()=>document.cookie.split(';').some(v=>v.trim()===marker+'=yes');
  const mark=enabled=>{try{document.cookie=`${marker}=${enabled?'yes':''}; Max-Age=${enabled?604800:0}; Path=${cookiePath}; Secure; SameSite=Lax`;}catch{}};
  function canRemember(){if(!ownerEntry||!stay||!window.crypto?.subtle)return false;try{void sessionStorage.length;return navigator.cookieEnabled;}catch{return false;}}
- async function handshake(){const verifier=random(),state=random();const challenge=unpadded(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));sessionStorage.setItem(flowKey,JSON.stringify({state,verifier,created:Date.now()}));return {state,challenge};}
+ async function handshake(){keepRenderReturn();const verifier=random(),state=random();const challenge=unpadded(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));sessionStorage.setItem(flowKey,JSON.stringify({state,verifier,created:Date.now()}));return {state,challenge};}
  function consumeFlow(){try{const x=JSON.parse(sessionStorage.getItem(flowKey)||'null');sessionStorage.removeItem(flowKey);return x;}catch{return null;}}
  const bridge=ticket=>{if(!valid(ticket))throw Error('missing handoff');location.replace(apiOrigin+'/remember/bridge#ticket='+ticket);};
  if(ownerEntry){document.title='محور | دخول المالك';get('heading').textContent=signInTitle;get('login-title').textContent='تسجيل الدخول — حساب المالك';get('role-entry').textContent='دخول المهندسين';get('role-entry').href='./';}
@@ -26,8 +30,14 @@
  const json=async path=>(await request(path)).json();
  const param=c=>c?'?after='+id(c):'';
  function clearPreview(){if(shown)URL.revokeObjectURL(shown);shown=null;get('render-preview').removeAttribute('src');get('preview-figure').hidden=true;get('preview-help').hidden=false;}
- function reset(){nav.stop();document.body.classList.add('gated');clearSectionFrames();startController?.reset();stepFlow?.close();document.body.classList.remove('section-open');if(designBoot){get('design-work').hidden=true;location.replace(location.href);return;}access=null;owner=false;stepEnabled=false;get('unified-tabs').hidden=true;switchView(null);epoch++;projectPage=null;draftPage=null;clearPreview();get('file').value='';get('login').reset();get('heading').textContent=signInTitle;get('signin').hidden=false;get('work').hidden=true;get('projects').replaceChildren();get('versions').replaceChildren();}
- function error(e,fallback){if((e.status===401||e.status===403)&&furniture.active())furniture.disconnect(true);if(e.status===401&&activeDevice&&marked()){access=null;location.replace(canonical.href);}else if(e.status===401||e.status===403){activeDevice=false;mark(false);reset();msg('الدخول غير متاح أو الصلاحية اتوقفت.');}else if(e.code==='owner_confirmation_required')msg('تعذّر التحقق من عضوية المالك. ما اتغيرتش أي صلاحيات.');else if(e.code==='owner_file_unavailable')msg('الملف مش متاح لحساب المالك. لو نسخة قديمة من غير إذن، صلاحيتها ما اتغيرتش.');else msg(fallback);}
+ function reset(){stored(tabKey,null);access=null;privateRendersEnabled=false;privateRendersUI?.leave();privateRendersUI=null;clearPrivateStep();nav.stop();document.body.classList.add('gated');clearSectionFrames();startController?.reset();stepFlow?.close();document.body.classList.remove('section-open');if(designBoot){get('design-work').hidden=true;location.replace(location.href);return;}access=null;owner=false;stepEnabled=false;get('unified-tabs').hidden=true;switchView(null,true);epoch++;projectPage=null;draftPage=null;clearPreview();get('file').value='';get('login').reset();get('heading').textContent=signInTitle;get('signin').hidden=false;get('work').hidden=true;get('projects').replaceChildren();get('versions').replaceChildren();}
+ function sessionError(e){
+  if(!access||!(e.status===401||e.code==='account_disabled'))return false;
+  if(furniture.active())furniture.disconnect(true);const recover=e.status===401&&activeDevice&&marked();stored(tabKey,null);
+  if(recover){location.reload();return true;}
+  activeDevice=false;mark(false);reset();msg(e.code==='account_disabled'?'الحساب موقوف أو عضويته اتلغت. راجع مسؤول محور.':'الجلسة انتهت. سجّل دخولك وهترجع لنفس المشروع أو الريندر.');return true;
+ }
+ function error(e,fallback){if(sessionError(e))return;if(e.code==='owner_confirmation_required')msg('تعذّر التحقق من عضوية المالك. ما اتغيرتش أي صلاحيات.');else if(e.code==='owner_file_unavailable')msg('الملف مش متاح لحساب المالك. لو نسخة قديمة من غير إذن، صلاحيتها ما اتغيرتش.');else if(e.status===403)msg('الحساب مش مسموح له بالعملية دي.');else msg(fallback);}
  function addProjects(items){for(const p of items){const o=document.createElement('option');o.value=p.projectId;o.textContent=p.title+(owner?' · '+p.owner:'');get('projects').append(o);}}
  function downloadPath(project,file){return '/api'+(owner?'/owner':'')+'/download/'+id(project)+'/'+id(file);}
  async function view(project,item,preview){
@@ -53,11 +63,12 @@
   get('more-versions').hidden=!draftPage;
  }
  const nav=window.MihwarSectionHistory(restoreScreen);
- const stepFlow=window.mihwarStepUI?.({get,request,json,onEditor:()=>nav.record('step:editor')});
+ const stepFlow=window.mihwarStepUI?.({get,request,json,onEditor:()=>nav.record('step:editor'),openPrivateRender:pid=>openPrivateRenders(pid,'')});
  function restoreScreen(key){
   if(!access)return;
   if(key==='home'){home(false);return;}
-  if(key==='render'){get('renders-tab').onclick();return;}
+  if(key==='render'){if(privateRendersEnabled)openPrivateRenders('','',undefined,false);else void openLegacyRenders(false);return;}
+  if(key.startsWith('render:')){const [,p,r]=key.split(':');openPrivateRenders(p,r,undefined,false);return;}
   if(key==='step'||key==='step:editor'){openStep(key==='step:editor',false);return;}
   if(key.startsWith('doc:')){openSectionDocument(key.slice(4),undefined,false);return;}
   if(key.startsWith('foundation:')){const kind=key.slice(11);showDesign('tool-furniture','foundation',undefined,undefined,false);startController?.restore(kind);return;}
@@ -102,7 +113,9 @@
  }
  function clearSectionFrames(){surveyReturn=surveyMeasure=surveyDesign=null;for(const f of sectionFrames.values())f.remove();sectionFrames.clear();get('section-documents').hidden=true;}
  function stepEditorOpen(){return !!get('step-frame-slot').querySelector('iframe');}
- function switchView(tile){
+ function switchView(tile,keepDeep=false){
+   if(tile!=='renders-tab'){privateRendersUI?.leave();get('private-renders-work').hidden=true;if(!keepDeep)window.MihwarPrivateRenders?.writeLink(null);}
+   if(tile!=='step-tab')get('step-private-library').hidden=true;
    if(tile!=='tool-furniture'&&furniture?.active()){furniture.checkpoint();furniture.leave();}
    get('furn-review').hidden=true;get('workspace-account-tag').textContent=tile==='tool-furniture'&&signedInName?signedInName:'دخول خاص';
    stepSeq++;activeTile=tile;clearPreview();
@@ -186,24 +199,71 @@
    if(tile.id==='tool-kitchen'||tile.id==='tool-survey'){openSectionDocument(tile.id==='tool-kitchen'?'kitchen':'survey');return;}
    if(Object.hasOwn(knownDesign,tile.id)){showDesign(tile.id,knownDesign[tile.id]);return;}
  };
- get('renders-tab').onclick=async()=>{
-   if(!access)return;nav.record('render');switchView('renders-tab');const my=stepSeq,token=access;get('projects').replaceChildren();get('versions').replaceChildren();get('upload').hidden=true;get('more-projects').hidden=true;
+ async function openLegacyRenders(track=true){
+   if(!access)return;if(track)nav.record('render:legacy:');switchView('renders-tab');privateRendersUI?.leave();get('private-renders-work').hidden=true;get('legacy-renders-work').hidden=false;window.MihwarPrivateRenders?.writeLink(null);const my=stepSeq,token=access;get('projects').replaceChildren();get('versions').replaceChildren();get('upload').hidden=true;get('more-projects').hidden=true;
    try{
     const state=await json(owner?'/api/owner/projects':'/api/projects');if(my!==stepSeq||token!==access)return;
     projectPage=state.next??null;addProjects(state.items??state.projects);
     get('more-projects').hidden=!projectPage;get('upload').hidden=owner||!selected();msg(selected()?'':'لا توجد مشروعات متاحة.');await revisions();
    }catch(e){if(my===stepSeq&&token===access)error(e,'تعذّر تحميل مشروعات الرندرات.');}
  };
+ const renderApi='/api/private-renders/projects';
+ async function savePrivateStep({operation,title,name,file}){
+  if(!/^.+\.st(?:e)?p$/i.test(name)||name.length>120||file.size>11*1024*1024||!file.size)throw Object.assign(Error('source_invalid'),{code:'source_invalid'});
+  let source='';const bytes=new Uint8Array(await file.arrayBuffer());for(let p=0;p<bytes.length;p+=0x6000)source+=btoa(String.fromCharCode(...bytes.subarray(p,p+0x6000)));
+  return (await request(renderApi+'/src-'+operation,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,name,source})})).json();
+ }
+ function loadRenderEngine(){
+  if(window.MihwarPrivateRenderEngine)return Promise.resolve();if(engineLoad)return engineLoad;
+  engineLoad=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='private-render-engine.bundle.js?v=1';script.onload=()=>window.MihwarPrivateRenderEngine?resolve():reject(Error('engine unavailable'));script.onerror=()=>{script.remove();reject(Error('engine unavailable'));};document.head.append(script);}).catch(e=>{engineLoad=null;throw e;});return engineLoad;
+ }
+ async function openPrivateRenders(pid='',rid='',message='',track=true){
+  if(!access)return;if(pid==='legacy')return openLegacyRenders(false);
+  if((!privateRendersEnabled&&!!pid)||!window.MihwarPrivateRenders){
+   switchView('renders-tab');const pane=get('private-renders-work'),retry=document.createElement('button');pane.hidden=false;get('legacy-renders-work').hidden=true;
+   retry.type='button';retry.textContent='إعادة المحاولة';retry.onclick=()=>location.reload();pane.replaceChildren(document.createTextNode('استوديو الرندرات مش متاح الآن. مشروعك واللينك محفوظين. '),retry);return;
+  }
+  if(!privateRendersEnabled){if(track)nav.record('render');return openLegacyRenders(false);}
+  if(track)nav.record(pid?'render:'+pid+':'+(rid||''):'render');const target={project:pid,render:rid};window.MihwarPrivateRenders.writeLink(target);
+  switchView('renders-tab');const token=access,run=stepSeq,host=get('private-renders-work');host.hidden=false;get('legacy-renders-work').hidden=true;msg('');
+  if(!privateRendersUI||!window.MihwarPrivateRenderEngine&&pid){host.textContent='جاري تجهيز استوديو الرندر…';
+   try{if(pid)await loadRenderEngine();}catch{if(token===access&&run===stepSeq){host.replaceChildren(document.createTextNode('تعذّر تحميل محرك الرندر. '));const retry=document.createElement('button');retry.textContent='إعادة المحاولة';retry.onclick=()=>openPrivateRenders(pid,rid,message,false);host.append(retry);}return;}
+  }
+  if(token!==access||run!==stepSeq)return;
+  privateRendersUI??=window.MihwarPrivateRenders.mount({host,request,go:openPrivateRenders,goStep:()=>openStep(false),sessionError,stepUpload:savePrivateStep,onLegacy:()=>openLegacyRenders(),onLogout:()=>get('logout').click()});
+  await privateRendersUI.open({...target,isOwner:owner,message});
+ }
+ get('renders-tab').onclick=()=>openPrivateRenders();
+ const privateStatus=(text,state)=>{const e=get('step-private-note');e.textContent=text;if(state)e.dataset.state=state;else delete e.dataset.state;return e;};
+ async function loadPrivateStep(continuation=''){
+  const parent=get('step-private-library'),list=get('step-private-recent'),run=stepSeq,token=access;parent.hidden=!privateRendersEnabled;if(parent.hidden)return;list.replaceChildren();privateStatus('جاري تحميل مشروعات STEP الخاصة…','busy');
+  try{const data=await json(renderApi);if(run!==stepSeq||token!==access)return;
+   for(const p of data.items){const row=document.createElement('li'),title=document.createElement('strong'),action=document.createElement('button');row.className='pr-row';title.textContent=p.title+(p.ownerName?' · '+p.ownerName:'');action.type='button';action.textContent=p.canWrite?'إنشاء ريندر خاص':'راجع الرندرات';action.className='pr-primary';action.onclick=()=>openPrivateRenders(p.id,'');row.append(title,action);list.append(row);if(continuation===p.id)action.focus();}
+   privateStatus(continuation?'تم حفظ ملف STEP. افتح استوديو الرندر من زر إنشاء ريندر خاص.':data.items.length?'':'مفيش مشروع STEP جاهز للرندر. ارفع STEP أو افتح مشروعًا محفوظًا.',continuation?'success':'');
+  }catch(e){if(run===stepSeq&&token===access&&!sessionError(e)){const row=privateStatus('تعذّر تحميل مشروعات STEP الخاصة.','error'),retry=document.createElement('button');retry.type='button';retry.textContent='إعادة المحاولة';retry.onclick=()=>loadPrivateStep(continuation);row.append(' ',retry);}}
+ }
+ get('step-private-saved').onclick=()=>openPrivateRenders();
+ const privateFile=get('step-private-file'),privateTitle=get('step-private-name'),privateForm=get('step-private-upload-form');let uploadDraft=null;
+ function clearPrivateStep(){uploadDraft=null;privateForm.reset();get('step-private-upload').open=false;get('step-private-recent').replaceChildren();get('step-private-note').replaceChildren();}
+
+ privateFile.onchange=()=>{const f=privateFile.files[0];uploadDraft=null;if(f&&!privateTitle.value.trim())privateTitle.value=f.name.replace(/\.(?:stp|step)$/i,'').slice(0,100);};
+ privateForm.onsubmit=async e=>{
+  e.preventDefault();if(!access||!privateRendersEnabled)return;const b=privateForm.querySelector('button'),file=privateFile.files[0],title=privateTitle.value.trim(),token=access,run=stepSeq;if(!file||!title||b.disabled)return;
+  if(!uploadDraft||uploadDraft.title!==title)uploadDraft={operation:crypto.randomUUID(),title};b.disabled=true;privateStatus('جاري رفع وحفظ ملف STEP الخاص…','busy');
+  try{const p=await savePrivateStep({...uploadDraft,file,name:file.name});if(token!==access||run!==stepSeq)return;privateForm.reset();uploadDraft=null;get('step-private-upload').open=false;void loadPrivateStep(p.id);}
+  catch(e){if(run===stepSeq&&token===access&&!sessionError(e))privateStatus(e.code==='source_invalid'?'اختار ملف STEP صحيح لحد 11 ميجابايت.':e.code==='render_source_quota'?'الحساب وصل لحد 50 مشروع STEP مرفوع.':'ما اتأكدناش من الحفظ. ممكن تعيد محاولة نفس الملف.','error');}finally{b.disabled=false;}
+ };
  get('step-tab').onclick=()=>openStep(stepEditorOpen());
  async function openStep(showEditor=false,track=true){
    if(!access)return;const resuming=stepEditorOpen();if(track)nav.record('step');switchView('step-tab');const my=stepSeq,token=access;if(resuming)get('step-tools').hidden=true;else get('step-status').textContent='جاري فتح المشروعات…';
    try{
     const state=await json('/api/projects');if(my!==stepSeq||token!==access)return;
+    privateRendersEnabled=privateRendersEnabled||state.privateRenders===true;void loadPrivateStep();
     stepEnabled=state.stepOverview===true;stepFull=stepEnabled&&state.stepWorkspace===true;
     if(resuming&&stepFull){get('step-tools').hidden=false;stepFlow.presentEditor(showEditor);if(showEditor&&track)nav.record('step:editor');return;}
     if(resuming)stepFlow?.close();
-    if(!stepEnabled){get('step-status').textContent=owner?'الأداة مش مفعّلة للحساب ده في المعاينة.':'الأيقونة ظاهرة، لكن التعديل والنشر بـ STEP مش مفعّلين لحسابك في المعاينة.';return;}
-    if(stepFull&&stepFlow){await stepFlow.show({engineer:!owner,canManage:owner&&state.stepManageEngineer===true});return;}
+    if(!stepEnabled){if(privateRendersEnabled){get('step-status').textContent='تقدر تحفظ وتشغّل رندر لمشروع خاص. نشر رابط عميل وإعدادات المحرر المتقدم مش مفعّلين للحساب ده.';return;}get('step-status').textContent=owner?'الأداة مش مفعّلة للحساب ده في المعاينة.':'الأيقونة ظاهرة، لكن التعديل والنشر بـ STEP مش مفعّلين لحسابك في المعاينة.';return;}
+    if(stepFull&&stepFlow){await stepFlow.show({engineer:!owner,canManage:owner&&state.stepManageEngineer===true,privateRender:privateRendersEnabled});return;}
     const x=await json('/api/owner/step/overview');if(my!==stepSeq||token!==access)return;
     get('step-status').textContent=x.mode==='fixture'?'معاينة محلية ببيانات تجريبية. مش متصلة بالموقع القديم.':x.projects.length?'':'مفيش مشروعات متاحة.';
     const statuses={open:'مفتوح',locked:'مقفول',unknown:'الحالة مش متاحة'};
@@ -213,16 +273,16 @@
  get('render-preview').onerror=()=>{if(!shown)return;clearPreview();msg('تعذّر عرض الصورة.');};
  function showAccount(ok){
    if(typeof ok.token!=='string'||!ok.token||!['owner','engineer'].includes(ok.who?.role))throw Error('Invalid signed-in response');
-   access=ok.token;owner=ok.who.role==='owner';signedInName=ok.who.name||'';get('person').textContent=ok.who.name+' · '+(owner?'مالك':'مهندس');
+   const wanted=window.MihwarPrivateRenders?.readLink();access=ok.token;privateRendersEnabled=ok.privateRenders===true;owner=ok.who.role==='owner';signedInName=ok.who.name||'';get('person').textContent=ok.who.name+' · '+(owner?'مالك':'مهندس');
    get('owner-intro').hidden=!ownerEntry;get('heading').textContent=ownerEntry?'مساحة المالك':signInTitle;get('workspace-title').textContent='حسابك';
    get('scope').textContent=owner?'الرندرات الخاصة للعرض والتنزيل. التعديل والنشر في تبويب STEP منفصل.':'بتشوف ملفاتك ورندراتك بس. المالك يقدر يراجعها.';
-   get('more-projects').hidden=true;get('upload').hidden=true;nav.start('home');switchView(null);
-   get('unified-tabs').hidden=false;get('signin').hidden=true;get('work').hidden=false;document.body.classList.remove('gated');msg('');void furniture.signedIn(ok.who);
+   get('more-projects').hidden=true;get('upload').hidden=true;nav.start('home');switchView(null,true);
+   get('unified-tabs').hidden=false;get('signin').hidden=true;get('work').hidden=false;document.body.classList.remove('gated');msg('');void furniture.signedIn(ok.who);if(wanted)void openPrivateRenders(wanted.project,wanted.render);
  }
  const authPost=async(path,data)=>(await request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json();
  const loginForm=get('login'),loginEmail=get('login-email'),loginPassword=get('login-password'),loginStay=get('login-stay'),loginSubmit=get('login-submit');
  loginForm.onsubmit=async e=>{
-   e.preventDefault();if(loginSubmit.disabled)return;const b=loginSubmit;b.disabled=true;msg('جاري تسجيل الدخول…');
+   e.preventDefault();if(loginSubmit.disabled)return;const b=loginSubmit;b.disabled=true;clearTab();get('resume-tab').hidden=true;get('resume-retry').hidden=true;msg('جاري تسجيل الدخول…');
    const data={email:loginEmail.value,password:loginPassword.value},wanted=deviceEnabled&&loginStay.checked===true;loginPassword.value='';
    try{
     const ok=await authPost('/api/login',data);
@@ -235,8 +295,11 @@
      try{const {ticket}=await authPost('/api/remember/enable',await handshake());mark(true);if(!marked())throw Error('Device marker unavailable');msg('جاري حفظ الدخول على الجهاز…');bridge(ticket);return;}
      catch{consumeFlow();mark(false);showAccount(ok);msg('سجّلنا الدخول، لكن تعذّر حفظه على الجهاز.');return;}
     }
+    if(ok.tabResume&&canTab()){
+     access=ok.token;try{if(await enrollTab())return;}catch{clearTab();showAccount(ok);msg('تم تسجيل الدخول، لكن المتصفح ما قدرش يجهّز استعادته بعد التحديث.');return;}
+    }
     showAccount(ok);
-   }catch(e){reset();error(e,'تعذّر فتح مساحة العمل.');}finally{b.disabled=false;}
+   }catch(e){reset();msg(e.code==='account_disabled'?'الحساب موقوف أو عضويته اتلغت. راجع مسؤول محور.':e.code==='verification_required'?'لازم تأكد بريدك الإلكتروني الأول.':e.status===401?'البريد أو كلمة السر غير صحيحة.':e.status===429?'محاولات دخول كثيرة. استنى شوية وحاول تاني.':'تعذّر الاتصال بخدمة الدخول. حاول مرة تانية.');}finally{b.disabled=false;}
  };
  // Credentials have no form names; without this ready handler, no native request carries them.
  for(const control of [loginEmail,loginPassword,loginStay,loginSubmit])control.disabled=false;
@@ -246,7 +309,7 @@
   if(!canRemember())return;
   try{
    let h=new URLSearchParams(location.hash.slice(1));const outcome=h.get('mihwar_device');
-   if(outcome){history.replaceState(null,'',canonical.href);const f=consumeFlow();
+   if(outcome){const u=new URL(location.href);u.hash='';history.replaceState(null,'',u);const back=stored(renderReturn);stored(renderReturn,null);if(back)try{window.MihwarPrivateRenders?.writeLink(JSON.parse(back));}catch{}const f=consumeFlow();
     if(outcome==='closed'||outcome==='close-retry'){mark(false);msg(outcome==='closed'?'تم تسجيل الخروج.':'تم الخروج على الجهاز، لكن تعذّر تأكيد إلغاء الجلسة عند الخدمة.');}
     else if(outcome==='ready'&&f?.state===h.get('state')&&valid(h.get('code'))&&valid(f.verifier)&&Date.now()-f.created<120_000){
      msg('جاري استعادة الدخول المحفوظ…');
@@ -265,9 +328,9 @@
  get('more-versions').onclick=async e=>{const b=e.currentTarget,seq=epoch;b.disabled=true;try{await revisions(true);}catch(err){if(seq===epoch)error(err,'تعذّر تحميل باقي الملفات.');}finally{b.disabled=false;}};
  get('projects').onchange=()=>revisions().catch(e=>error(e,'تعذّر فتح المسودة.'));
  get('logout').onclick=async e=>{
-  const b=e.currentTarget;b.disabled=true;furniture.disconnect(false);mark(false);const saved=activeDevice;let warning=false;
+  const b=e.currentTarget;b.disabled=true;furniture.disconnect(false);mark(false);keepRenderReturn();clearTab();let warning=false;
   try{const out=await authPost('/api/logout',{});if(out.ticket){bridge(out.ticket);return;}warning=out.ok===false;}
-  catch{warning=saved;}
+  catch{warning=true;}
   activeDevice=false;reset();b.disabled=false;msg(warning?'تم الخروج على الجهاز، لكن تعذّر تأكيد إلغاء الجلسة عند الخدمة.':'تم تسجيل الخروج.');
  };
  get('upload').onsubmit=async e=>{
@@ -276,5 +339,39 @@
   try{await request('/api/projects/'+id(project)+'/upload?kind='+id(get('kind').value),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f});if(token!==access)return;get('file').value='';msg('اتحفظت نسخة خاصة.');if(project===selected())await revisions();}
   catch(err){if(token===access)error(err,err.status===415?'استخدم PNG عادي (RGB أو RGBA، ‏8 بت)، بحد أقصى 12 ميجابايت.':err.status===413?'حجم الملف أكبر من المسموح.':'الحفظ ما تمّش.');}finally{b.disabled=false;}
  };
- if(ownerEntry)void bootDevice();
+ function clearTab(){stored(tabKey,null);stored(tabTransfer,null);}
+ function canTab(){return !!window.crypto?.subtle&&navigator.cookieEnabled;}
+ function tabText(text,{retry=false}={}){const note=get('resume-tab');note.hidden=!text;note.textContent=text;get('resume-retry').hidden=!retry;}
+ async function tabHandshake(slot){
+  const verifier=random(),state=random(),challenge=unpadded(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
+  const here=new URL(location.href);here.hash='';const route=here.search.length<=400?here.search:'';
+  stored(tabTransfer,JSON.stringify({state,verifier,slot,created:Date.now(),route}));
+  if(!stored(tabTransfer))throw Error('tab context unavailable');return {slot,state,challenge,owner:ownerEntry};
+ }
+ async function enrollTab(){
+  const slot=random();stored(tabKey,slot);if(stored(tabKey)!==slot)return false;
+  const {ticket}=await authPost('/api/tab/enroll',await tabHandshake(slot));if(!valid(ticket))throw Error('tab handoff unavailable');
+  tabText('جاري تجهيز الجلسة الآمنة…');location.replace(apiOrigin+'/tab/bridge#'+new URLSearchParams({ticket,owner:ownerEntry?'1':'0'}));return true;
+ }
+ async function resumeTab(){
+  const slot=stored(tabKey);if(!canTab()||!valid(slot))return false;tabText('جاري استعادة الجلسة…');loginSubmit.disabled=true;
+  try{const p=await tabHandshake(slot);location.replace(apiOrigin+'/tab/resume?'+new URLSearchParams({...p,owner:p.owner?'1':'0'}));return true;}
+  catch{loginSubmit.disabled=false;tabText('تعذّر التحقق من الجلسة. أعد المحاولة أو سجّل الدخول من جديد.',{retry:true});return true;}
+ }
+ async function finishTab(h){
+  const url=new URL(location.href);url.hash='';let f=null;try{f=JSON.parse(stored(tabTransfer)||'null');}catch{}stored(tabTransfer,null);
+  const outcome=h.get('mihwar_tab'),good=f&&valid(f.slot)&&f.slot===stored(tabKey)&&Date.now()-f.created<120_000;
+  if(good&&typeof f.route==='string'&&(!f.route||/^\?[^#]{0,399}$/.test(f.route)))url.search=f.route;
+  history.replaceState(history.state,'',url);
+  if(outcome==='retry'){tabText('تعذّر استعادة الجلسة. أعد المحاولة أو سجّل الدخول من جديد.',{retry:!!good});return;}
+  if(!good||f.state!==h.get('state')){clearTab();tabText('تعذّر تأكيد الجلسة. سجّل دخولك من جديد.');return;}
+  if(outcome==='missing'){clearTab();tabText('الجلسة انتهت. سجّل دخولك للرجوع لنفس المكان.');return;}
+  if(outcome!=='ready'||!valid(h.get('code'))||!valid(f.verifier)){clearTab();tabText('تعذّر تأكيد الجلسة. سجّل دخولك من جديد.');return;}
+  loginSubmit.disabled=true;tabText('جاري تأكيد الجلسة…');
+  try{const ok=await authPost('/api/tab/redeem',{code:h.get('code'),verifier:f.verifier,slot:f.slot});if(ownerEntry&&ok.who?.role!=='owner')throw Object.assign(Error('wrong account'),{status:403});activeDevice=ok.remembered===true;tabText('');showAccount(ok);}
+  catch(e){if(e.status===401||e.status===403){clearTab();tabText(e.code==='account_disabled'?'الحساب موقوف أو عضويته اتلغت.':'الجلسة انتهت. سجّل دخولك للرجوع لنفس المكان.');}else tabText('تعذّر التحقق من الجلسة. أعد المحاولة أو سجّل الدخول من جديد.',{retry:true});}
+  finally{loginSubmit.disabled=false;}
+ }
+ get('resume-retry').onclick=()=>{void resumeTab();};
+ void (async()=>{const h=new URLSearchParams(location.hash.slice(1));if(h.has('mihwar_tab')){await finishTab(h);return;}if(ownerEntry&&h.has('mihwar_device')){await bootDevice();return;}if(!await resumeTab()&&ownerEntry)await bootDevice();})();
 })();

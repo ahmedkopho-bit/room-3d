@@ -12,10 +12,10 @@
 <script>
 (()=>{'use strict';
 const $=id=>document.getElementById(id), KEY='step-tool-ar-measure', ACC=20;
-const qs=new URLSearchParams(location.search),toPlan=qs.get('return')==='plan',survey=qs.get('survey')==='1';
+const qs=new URLSearchParams(location.search),toPlan=qs.get('return')==='plan',survey=qs.get('survey')==='1',cloud=qs.get('cloud')==='1';
 const planKey='step-tool-plan-measure';
-if(toPlan){document.querySelector('.wrap > a').href='index.html'+(survey?'?survey=1':'');document.querySelector('.wrap > a').textContent='← رجوع للبلان';}
-function handoff(data){try{localStorage.setItem(planKey,JSON.stringify(data));}catch(e){$('err').textContent='ما قدرناش نحفظ القياس في المتصفح. افتح صفحة البلان وأدخل المقاسات يدويًا.';return;}location.href=toPlan?'index.html?measure=done'+(survey?'&survey=1':''):'index.html?measure=done';}
+if(toPlan){document.querySelector('.wrap > a').href='index.html'+(survey?'?survey=1':cloud?'?cloud=1':'');document.querySelector('.wrap > a').textContent='← رجوع للبلان';}
+function handoff(data){try{localStorage.setItem(planKey,JSON.stringify(data));}catch(e){$('err').textContent='ما قدرناش نحفظ القياس في المتصفح. افتح صفحة البلان وأدخل المقاسات يدويًا.';return;}location.href='index.html?measure=done'+(toPlan&&survey?'&survey=1':cloud?'&cloud=1':'');}
 const continueText=suffix=>toPlan?'استخدم '+suffix+' وافتح البلان':'استخدم '+suffix+' وافتح «قسم المطابخ»';
 if(toPlan){$('saveManual').textContent=continueText('المقاس');$('saveManualPoly').textContent=continueText('المضلع');}
 let session=null,gl=null,ref=null,viewer=null,hit=null,lastHit=null,pts=[];

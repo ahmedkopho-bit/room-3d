@@ -380,7 +380,7 @@
     if(resuming&&stepFull){get('step-tools').hidden=false;stepFlow.presentEditor(showEditor);if(showEditor&&track)nav.record('step:editor');return;}
     if(resuming)stepFlow?.close();
     if(!stepEnabled){if(privateRendersEnabled){get('step-status').textContent='تقدر تحفظ وتشغّل رندر لمشروع خاص. نشر رابط عميل وإعدادات المحرر المتقدم مش مفعّلين للحساب ده.';return;}get('step-status').textContent=owner?'الأداة مش مفعّلة للحساب ده في المعاينة.':'الأيقونة ظاهرة، لكن التعديل والنشر بـ STEP مش مفعّلين لحسابك في المعاينة.';return;}
-    if(stepFull&&stepFlow){await stepFlow.show({engineer:!owner,canManage:owner&&state.stepManageEngineer===true,privateRender:privateRendersEnabled,privateDraft:state.stepPrivateOnly===true});return;}
+    if(stepFull&&stepFlow){await stepFlow.show({engineer:!owner,canManage:owner&&state.stepManageEngineer===true,privateRender:privateRendersEnabled,privateDraft:state.stepPrivateOnly===true,qa:owner&&params.get('stepQa')==='1'});return;}
     const x=await json('/api/owner/step/overview');if(my!==stepSeq||token!==access)return;
     get('step-status').textContent=x.mode==='fixture'?'معاينة محلية ببيانات تجريبية. مش متصلة بالموقع القديم.':x.projects.length?'':'مفيش مشروعات متاحة.';
     const statuses={open:'مفتوح',locked:'مقفول',unknown:'الحالة مش متاحة'};

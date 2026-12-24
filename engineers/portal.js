@@ -1,13 +1,28 @@
 'use strict';
 (()=>{
  if(window.top!==window.self){document.body.replaceChildren();return;}
- let params=new URLSearchParams(location.search);const ownerEntry=params.get('mode')==='owner';let providerEntry=ownerEntry&&params.get('section')==='provider';
+ let params,providerEntry,qaEntry;
+ function readEntry(search){params=new URLSearchParams(search);const ownerEntry=params.get('mode')==='owner';providerEntry=ownerEntry&&params.get('section')==='provider';qaEntry=ownerEntry&&params.get('stepQa')==='1';}
+ readEntry(location.search);
+ const needsOwner=()=>providerEntry||qaEntry;
+ const canonicalOwner=()=>params.get('mode')==='owner';
+ function roleEntry(who){
+  if(!['owner','engineer'].includes(who?.role))throw Error('Invalid signed-in response');
+  if(needsOwner()&&who.role!=='owner')throw Object.assign(Error('Wrong account'),{status:403});
+  const u=new URL(location.href);
+  // Do not promote role-neutral bookmarks to owner-only deep links.
+  if(!providerEntry&&u.searchParams.get('section')==='provider')u.searchParams.delete('section');
+  if(!qaEntry&&u.searchParams.has('stepQa')){u.searchParams.delete('stepQa');u.searchParams.delete('qaRev');}
+  if(who.role==='owner')u.searchParams.set('mode','owner');else u.searchParams.delete('mode');
+  if(u.href!==location.href)history.replaceState(history.state,'',u);
+  readEntry(u.search);
+ }
  const apiOrigin='https://mihwar-engineers-staging.onrender.com', get=x=>document.getElementById(x);
  let privateRendersEnabled=false,privateRendersUI=null,engineLoad=null;
  let designBoot=false,access=null,owner=false,shown=null,epoch=0,projectPage=null,draftPage=null,revisionCount=0,stepEnabled=false,stepFull=false,stepSeq=0,activeTile=null;
  const stepShareReturn='mihwar.tab.step-share-return.v1';let stepShareClose=null;
  const stepShareKey=()=>new URLSearchParams(location.hash.slice(1)).get('stepShare');
- const signInTitle=ownerEntry?'دخول المالك':'دخول المهندسين';
+ const signInTitle='تسجيل الدخول',signInDocTitle='محور | '+signInTitle;
  const marker='mihwar_owner_device_v1', cookiePath=location.pathname.replace(/index\.html$/,'').replace(/\/?$/,'/'), flowKey='mihwar.owner.handoff.v1';
  const tabKey='mihwar.tab.selector.v1',tabTransfer='mihwar.tab.handoff.v1',renderReturn='mihwar.tab.render-return.v1';
  function stored(k,value){try{if(value===undefined)return sessionStorage.getItem(k);if(value===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,value);}catch{}return null;}
@@ -17,11 +32,10 @@
  const stay=get('stay-device');let deviceEnabled=false,activeDevice=false;
  const marked=()=>document.cookie.split(';').some(v=>v.trim()===marker+'=yes');
  const mark=enabled=>{try{document.cookie=`${marker}=${enabled?'yes':''}; Max-Age=${enabled?604800:0}; Path=${cookiePath}; Secure; SameSite=Lax`;}catch{}};
- function canRemember(){if(!ownerEntry||!stay||!window.crypto?.subtle)return false;try{void sessionStorage.length;return navigator.cookieEnabled;}catch{return false;}}
- async function handshake(){const stepQa=ownerEntry&&params.get('stepQa')==='1';keepRenderReturn();const verifier=random(),state=random();const challenge=unpadded(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));sessionStorage.setItem(flowKey,JSON.stringify({state,verifier,created:Date.now(),provider:providerEntry===true,stepQa,release:/^[a-f0-9]{7,40}$/.test(params.get('release')||'')?params.get('release'):null}));return {state,challenge,...(stepQa?{stepQa:'1'}:{})};}
+ function canRemember(){if(!stay||!window.crypto?.subtle)return false;try{void sessionStorage.length;return navigator.cookieEnabled;}catch{return false;}}
+ async function handshake(){const stepQa=qaEntry;keepRenderReturn();const verifier=random(),state=random();const challenge=unpadded(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));sessionStorage.setItem(flowKey,JSON.stringify({state,verifier,created:Date.now(),provider:providerEntry===true,stepQa,release:/^[a-f0-9]{7,40}$/.test(params.get('release')||'')?params.get('release'):null}));return {state,challenge,...(stepQa?{stepQa:'1'}:{})};}
  function consumeFlow(){try{const x=JSON.parse(sessionStorage.getItem(flowKey)||'null');sessionStorage.removeItem(flowKey);return x;}catch{return null;}}
  const bridge=ticket=>{if(!valid(ticket))throw Error('missing handoff');location.replace(apiOrigin+'/remember/bridge#ticket='+ticket);};
- if(ownerEntry){document.title='محور | دخول المالك';get('heading').textContent=signInTitle;get('login-title').textContent='تسجيل الدخول — حساب المالك';get('role-entry').textContent='دخول المهندسين';get('role-entry').href='./';}
  const names={step:'draft.step',layout:'draft.json',preview:'draft.glb',render:'render.png'};
  const labels={step:'STEP',layout:'JSON',preview:'GLB',render:'صورة رندر PNG'};
  const msg=s=>get('message').textContent=s, id=encodeURIComponent, selected=()=>get('projects').value;
@@ -81,7 +95,7 @@
 
  const param=c=>c?'?after='+id(c):'';
  function clearPreview(){if(shown)URL.revokeObjectURL(shown);shown=null;get('render-preview').removeAttribute('src');get('preview-figure').hidden=true;get('preview-help').hidden=false;}
- function reset(){clearToolView();providerAdmin?.clear();adminState('disabled');stored(tabKey,null);access=null;privateRendersEnabled=false;privateRendersUI?.leave();privateRendersUI=null;clearPrivateStep();nav.stop();document.body.classList.add('gated');clearSectionFrames();startController?.reset();stepFlow?.close();document.body.classList.remove('section-open');if(designBoot){get('design-work').hidden=true;location.replace(location.href);return;}access=null;owner=false;stepEnabled=false;get('unified-tabs').hidden=true;switchView(null,true);epoch++;projectPage=null;draftPage=null;clearPreview();get('file').value='';get('login').reset();get('heading').textContent=signInTitle;get('signin').hidden=false;get('work').hidden=true;get('projects').replaceChildren();get('versions').replaceChildren();}
+ function reset(){clearToolView();providerAdmin?.clear();adminState('disabled');stored(tabKey,null);access=null;privateRendersEnabled=false;privateRendersUI?.leave();privateRendersUI=null;clearPrivateStep();nav.stop();document.body.classList.add('gated');clearSectionFrames();startController?.reset();stepFlow?.close();document.body.classList.remove('section-open');if(designBoot){get('design-work').hidden=true;location.replace(location.href);return;}access=null;owner=false;stepEnabled=false;get('unified-tabs').hidden=true;switchView(null,true);epoch++;projectPage=null;draftPage=null;clearPreview();get('file').value='';get('login').reset();document.title=signInDocTitle;get('heading').textContent=signInTitle;get('signin').hidden=false;get('work').hidden=true;get('projects').replaceChildren();get('versions').replaceChildren();}
  function sessionError(e){
   if(!access||!(e.status===401||e.code==='account_disabled'))return false;
   if(furniture.active())furniture.disconnect(true);const recover=e.status===401&&activeDevice&&marked();stored(tabKey,null);
@@ -395,12 +409,12 @@
   get('step-share-home').onclick=()=>{const u=new URL(location.href);if(u.hash.startsWith('#stepShare=')){u.hash='';history.replaceState(history.state,'',u);}stored(stepShareReturn,null);home();};
  }
  function showAccount(ok){
-   if(typeof ok.token!=='string'||!ok.token||!['owner','engineer'].includes(ok.who?.role))throw Error('Invalid signed-in response');
+   if(typeof ok.token!=='string'||!ok.token)throw Error('Invalid signed-in response');roleEntry(ok.who);
    const wanted=window.MihwarPrivateRenders?.readLink();const share=stepShareKey()||stored(stepShareReturn);stored(stepShareReturn,null);access=ok.token;privateRendersEnabled=ok.privateRenders===true;owner=ok.who.role==='owner';adminState(owner?'checking':'disabled');clearToolView(ok.who.managedTools===true);signedInName=ok.who.name||'';get('person').textContent=ok.who.name+' · '+(owner?'مالك':'مهندس');
-   get('owner-intro').hidden=!ownerEntry;get('heading').textContent=ownerEntry?'مساحة المالك':signInTitle;get('workspace-title').textContent='حسابك';
+   get('owner-intro').hidden=!owner;get('heading').textContent=owner?'مساحة المالك':'مساحة المهندسين';document.title='محور | '+get('heading').textContent;get('workspace-title').textContent='حسابك';
    get('scope').textContent=owner?'الرندرات الخاصة للعرض والتنزيل. التعديل والنشر في تبويب STEP منفصل.':'بتشوف ملفاتك ورندراتك بس. المالك يقدر يراجعها.';
    get('more-projects').hidden=true;get('upload').hidden=true;nav.start('home');switchView(null,true);
-   get('unified-tabs').hidden=false;get('signin').hidden=true;get('work').hidden=false;document.body.classList.remove('gated');msg('');void furniture.signedIn(ok.who);const shortcutSession=access;void syncToolControl(shortcutSession).then(()=>{if(access===shortcutSession)return openOfficialShortcut();});if(valid(share)&&!providerEntry&&!params.has('shortcut')){const u=new URL(location.href);u.hash='stepShare='+share;history.replaceState(history.state,'',u);openStepShare(share);}else if(owner&&ownerEntry&&params.get('stepQa')==='1'&&!providerEntry&&!params.has('shortcut'))void openStep(false);else if(wanted&&!providerEntry&&!params.has('shortcut'))void openPrivateRenders(wanted.project,wanted.render);
+   get('unified-tabs').hidden=false;get('signin').hidden=true;get('work').hidden=false;document.body.classList.remove('gated');msg('');void furniture.signedIn(ok.who);const shortcutSession=access;void syncToolControl(shortcutSession).then(()=>{if(access===shortcutSession)return openOfficialShortcut();});if(valid(share)&&!providerEntry&&!params.has('shortcut')){const u=new URL(location.href);u.hash='stepShare='+share;history.replaceState(history.state,'',u);openStepShare(share);}else if(owner&&qaEntry&&!providerEntry&&!params.has('shortcut'))void openStep(false);else if(wanted&&!providerEntry&&!params.has('shortcut'))void openPrivateRenders(wanted.project,wanted.render);
  }
  const authPost=async(path,data)=>(await request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json();
  const loginForm=get('login'),loginEmail=get('login-email'),loginPassword=get('login-password'),loginStay=get('login-stay'),loginSubmit=get('login-submit');
@@ -409,10 +423,11 @@
    const data={email:loginEmail.value,password:loginPassword.value},wanted=deviceEnabled&&loginStay.checked===true;loginPassword.value='';
    try{
     const ok=await authPost('/api/login',data);
-    if(ownerEntry&&ok.who?.role!=='owner'){
+    if(needsOwner()&&ok.who?.role!=='owner'){
       if(typeof ok.token==='string'&&ok.token)try{await request('/api/logout',{method:'POST',sessionToken:ok.token});}catch{}
-      reset();msg('الحساب ده مش حساب المالك. استخدم دخول المهندسين.');return;
+      reset();msg('الحساب ده ما يقدرش يفتح القسم المطلوب. افتح صفحة الدخول الرئيسية أو سجّل بالحساب المصرّح له.');return;
     }
+    if(typeof ok.token!=='string'||!ok.token)throw Error('Invalid signed-in response');roleEntry(ok.who);
     if(wanted&&ok.who.role==='owner'){
      access=ok.token;
      try{const {ticket}=await authPost('/api/remember/enable',await handshake());mark(true);if(!marked())throw Error('Device marker unavailable');msg('جاري حفظ الدخول على الجهاز…');bridge(ticket);return;}
@@ -439,13 +454,13 @@
      try{const ok=await authPost('/api/remember/redeem',{code:h.get('code'),verifier:f.verifier});if(ok.who?.role!=='owner')throw Error();
       if(f.provider===true){u.searchParams.set('mode','owner');u.searchParams.set('section','provider');if(/^[a-f0-9]{7,40}$/.test(f.release||''))u.searchParams.set('release',f.release);providerEntry=true;}
       if(f.stepQa===true)u.searchParams.set('stepQa','1');
-      if(f.provider===true||f.stepQa===true){history.replaceState(history.state,'',u);params=new URLSearchParams(u.search);}
+      if(f.provider===true||f.stepQa===true){history.replaceState(history.state,'',u);readEntry(u.search);}
       activeDevice=true;showAccount(ok);}
      catch(e){if(e.status===401||e.status===403)mark(false);msg('تعذّر استعادة الدخول. سجّل دخولك من جديد.');}
     }else if((outcome==='missing'&&f?.state===h.get('state'))||outcome==='retry'){if(outcome==='missing')mark(false);msg('الدخول المحفوظ غير متاح الآن. سجّل دخولك من جديد.');}
    }
    deviceEnabled=(await json('/api/remember/info')).enabled===true;stay.hidden=!deviceEnabled;
-   if(deviceEnabled&&!outcome&&!access&&marked()){
+   if(deviceEnabled&&!outcome&&!access&&!loginSubmit.disabled&&marked()){
     resumeBusy=true;get('login').querySelector('button').disabled=true;msg('جاري استعادة الدخول المحفوظ…');
     const args=new URLSearchParams(await handshake());location.replace(apiOrigin+'/remember/resume?'+args.toString());
    }
@@ -474,12 +489,12 @@
   const verifier=random(),state=random(),challenge=unpadded(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
   const here=new URL(location.href);here.hash='';const route=here.search.length<=400?here.search:'';
   stored(tabTransfer,JSON.stringify({state,verifier,slot,created:Date.now(),route}));
-  if(!stored(tabTransfer))throw Error('tab context unavailable');return {slot,state,challenge,owner:ownerEntry};
+  if(!stored(tabTransfer))throw Error('tab context unavailable');return {slot,state,challenge,owner:canonicalOwner()};
  }
  async function enrollTab(){
   const slot=random();stored(tabKey,slot);if(stored(tabKey)!==slot)return false;
   const {ticket}=await authPost('/api/tab/enroll',await tabHandshake(slot));if(!valid(ticket))throw Error('tab handoff unavailable');
-  tabText('جاري تجهيز الجلسة الآمنة…');location.replace(apiOrigin+'/tab/bridge#'+new URLSearchParams({ticket,owner:ownerEntry?'1':'0'}));return true;
+  tabText('جاري تجهيز الجلسة الآمنة…');location.replace(apiOrigin+'/tab/bridge#'+new URLSearchParams({ticket,owner:canonicalOwner()?'1':'0'}));return true;
  }
  async function resumeTab(){
   const slot=stored(tabKey);if(!canTab()||!valid(slot))return false;tabText('جاري استعادة الجلسة…');loginSubmit.disabled=true;
@@ -494,14 +509,14 @@
   if(outcome==='retry'){tabText('تعذّر استعادة الجلسة. أعد المحاولة أو سجّل الدخول من جديد.',{retry:!!good});return;}
   if(!good||f.state!==h.get('state')){clearTab();tabText('تعذّر تأكيد الجلسة. سجّل دخولك من جديد.');return;}
   // The first-party return carries a fragment; recover the verified original route before choosing a view.
-  params=new URLSearchParams(url.search);providerEntry=ownerEntry&&params.get('mode')==='owner'&&params.get('section')==='provider';
+  readEntry(url.search);
   if(outcome==='missing'){clearTab();tabText('الجلسة انتهت. سجّل دخولك للرجوع لنفس المكان.');return;}
   if(outcome!=='ready'||!valid(h.get('code'))||!valid(f.verifier)){clearTab();tabText('تعذّر تأكيد الجلسة. سجّل دخولك من جديد.');return;}
   loginSubmit.disabled=true;tabText('جاري تأكيد الجلسة…');
-  try{const ok=await authPost('/api/tab/redeem',{code:h.get('code'),verifier:f.verifier,slot:f.slot});if(ownerEntry&&ok.who?.role!=='owner')throw Object.assign(Error('wrong account'),{status:403});activeDevice=ok.remembered===true;tabText('');showAccount(ok);}
+  try{const ok=await authPost('/api/tab/redeem',{code:h.get('code'),verifier:f.verifier,slot:f.slot});if(needsOwner()&&ok.who?.role!=='owner')throw Object.assign(Error('Wrong account'),{status:403});activeDevice=ok.remembered===true;tabText('');showAccount(ok);}
   catch(e){if(e.status===401||e.status===403){clearTab();tabText(e.code==='account_disabled'?'الحساب موقوف أو عضويته اتلغت.':'الجلسة انتهت. سجّل دخولك للرجوع لنفس المكان.');}else tabText('تعذّر التحقق من الجلسة. أعد المحاولة أو سجّل الدخول من جديد.',{retry:true});}
   finally{loginSubmit.disabled=false;}
  }
  get('resume-retry').onclick=()=>{void resumeTab();};
- void (async()=>{const h=new URLSearchParams(location.hash.slice(1));if(h.has('mihwar_tab')){await finishTab(h);return;}if(ownerEntry&&h.has('mihwar_device')){await bootDevice();return;}if(!await resumeTab()&&ownerEntry)await bootDevice();})();
+ void (async()=>{const h=new URLSearchParams(location.hash.slice(1));if(h.has('mihwar_tab')){await finishTab(h);return;}if(h.has('mihwar_device')){await bootDevice();return;}if(!await resumeTab())await bootDevice();})();
 })();

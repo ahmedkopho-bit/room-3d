@@ -12,4 +12,6 @@
   const update=()=>{button.disabled=input.disabled;};new MutationObserver(update).observe(input,{attributes:true,attributeFilter:['disabled']});update();
  }
  for(const n of document.querySelectorAll('input[data-mw-local-file]'))if(Object.hasOwn(names,n.id))localPicker(n.id);
+ const studioState=document.getElementById('t4st'),studioEcho=document.getElementById('t4quick-status');
+ if(studioState&&studioEcho){studioState.setAttribute('role','status');new MutationObserver(()=>{studioEcho.textContent=studioState.textContent;studioEcho.hidden=!studioEcho.textContent.trim();}).observe(studioState,{childList:true,subtree:true,characterData:true});}
 })();

@@ -14,7 +14,9 @@ window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
  const qaPanel=()=>get('step-qa-controls');
  const idPattern=/^[a-f0-9]{24}$/;
  function status(text){note().textContent=text;const bottom=get('step-publish-status');if(bottom)bottom.textContent=text;}
- function controls(){
+ let hasProjectTrash=false,savedSnapshot=null;const fingerprint=x=>x?.buffer instanceof ArrayBuffer?JSON.stringify([x.name,encode(x.buffer),x.state,x.flags]):null;
+ const nativeTrash=window.MihwarProjectLifecycle?.mount({editor:get('step-save').parentElement,library:get('step-list').parentElement,allowed:()=>hasProjectTrash&&!qaEditor&&!top().hidden,existing:()=>current?{id:current.id,version:String(current.rev)+'.'+current.generation,title:current.title,generation:current.generation,rev:current.rev,ready:!!frame&&loaded&&!busy&&!current.pending&&!slot().hidden}:null,read:p=>json(route+'/drafts'+p),write:(p,x)=>write(route+'/drafts'+p,x),beforeTrash:async()=>savedSnapshot!==null&&fingerprint(await command('snapshot'))===savedSnapshot,onTrash:async()=>{unmount();await list();},onRestore:async()=>list(true),report:text=>{note().textContent=text;const bottom=get('step-publish-status');if(bottom)bottom.textContent='';}});
+ function controls(){nativeTrash?.sync();
   const on=!!frame&&loaded&&!busy&&!slot().hidden;
   get('step-save').disabled=!on||!!current?.pending||qaEditor&&!!qaRow?.ready;
   for(const key of ['step-render','step-render-bottom']){const x=get(key);if(x){x.hidden=!canRender||qaEditor;x.disabled=!on;}}
@@ -22,11 +24,11 @@ window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
   const sr=get('step-publish-help');if(sr){sr.textContent=!privateOnly&&shareMode==='managed'?'اختار مين يقدر يشوف العرض، وحدد وقت الانتهاء. مفيش رابط قبل تأكيدك.':'مشاركة الروابط الجديدة مش مفعّلة دلوقتي. الحفظ الخاص يظل متاح.';sr.hidden=!frame;}
  }
  function clearReview(){previewStop?.();previewStop=null;review().replaceChildren();review().hidden=true;}
- function unmount(){
+ function unmount(){savedSnapshot=null;
   clearTimeout(readyTimer);readyState?.reject(Error('closed'));readyState=null;
   for(const c of commands.values()){clearTimeout(c.timer);c.reject(Error('closed'));}commands.clear();frame=null;loaded=false;current=null;busy=false;slot().replaceChildren();slot().hidden=true;slot().inert=false;footer().hidden=true;clearReview();controls();
  }
- function close(){qaMode=false;qaBox=null;qaRow=null;qaEditor=false;qaPanel()?.remove();epoch++;unmount();top().hidden=true;get('step-engineer-access').hidden=true;}
+ function close(){hasProjectTrash=false;qaMode=false;qaBox=null;qaRow=null;qaEditor=false;qaPanel()?.remove();epoch++;unmount();top().hidden=true;get('step-engineer-access').hidden=true;}
  function checkedOrigin(value){const u=new URL(value);if(u.origin!==value||u.origin===location.origin)throw Error('invalid origin');if(u.protocol!=='https:'&&!(location.hostname==='127.0.0.1'&&u.hostname==='127.0.0.1'&&u.protocol==='http:'))throw Error('invalid origin');return u.origin;}
  addEventListener('message',event=>{
   if(!frame||event.origin!==editorOrigin||event.source!==frame.contentWindow||!event.data)return;const d=event.data;
@@ -50,7 +52,7 @@ window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
  function oldUrl(info){try{if(!/^room-[a-f0-9]{24}$/.test(info?.slug))return '';const u=new URL(info.url);return u.href===new URL('/room-3d/'+info.slug+'/',location.origin).href?u.href:'';}catch{return '';}}
  function shareUrl(value,mode){try{const u=new URL(value);if(u.origin!==location.origin||u.search)return '';const key=new URLSearchParams(u.hash.slice(1));const pub=mode==='public';return u.pathname===(pub?'/room-3d/engineers/step-share.html':'/room-3d/engineers/')&&/^[A-Za-z0-9_-]{43}$/.test(key.get(pub?'key':'stepShare')||'')&&[...key].length===1?u.href:'';}catch{return '';}}
  function link(href,text){return e('a',text,{href,target:'_blank',rel:'noopener noreferrer'});}
- function track(d){current={id:d.id,rev:d.rev,slug:d.slug,title:d.title,old:oldUrl(d),pending:d.phase==='publishing'||d.state==='publishing'};}
+ function track(d){current={id:d.id,rev:d.rev,generation:d.archiveGeneration??0,slug:d.slug,title:d.title,old:oldUrl(d),pending:d.phase==='publishing'||d.state==='publishing'};}
  async function editor(draft=null,sourceLabel='',local=null,qa=false){
   qaEditor=qa;unmount();const run=++epoch;busy=true;slot().hidden=false;footer().hidden=false;
   if(draft&&!qa)track(draft);
@@ -62,7 +64,7 @@ window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
    await go;if(run!==epoch)return;clearTimeout(readyTimer);readyState=null;loader.hidden=true;f.hidden=false;
    if(draft||local){
     const arg=draft?{name:draft.name,buffer:decode(draft.source),converted:draft.converted?decode(draft.converted):undefined,state:draft.state,flags:draft.flags}:{name:local.name,buffer:local.buffer,state:{unit:'mm',up:'y',title:local.title},flags:{}};
-    const opened=await command('open',arg);if(run!==epoch)return;if(!opened?.parts)throw Error('editor-unavailable');loaded=true;
+    const opened=await command('open',arg);if(run!==epoch)return;if(!opened?.parts)throw Error('editor-unavailable');loaded=true;if(draft&&!qa){const x=await command('snapshot');if(run!==epoch)return;savedSnapshot=fingerprint(x);}
     status(draft?(draft.converted?'اتفتح نفس الموديل المحفوظ وإعداداته.':'اتفتح ملف المسودة القديمة من المصدر. احفظها لتثبيت الموديل والإعدادات بالصيغة الجديدة.'):'النموذج جاهز، لسه ما اتحفظش.');
     if(draft&&!qa&&shareMode==='managed')await readCurrentShare(false).catch(()=>{});
    }else status(sourceLabel?'ده رابط قديم. ارفع ملف STEP الأصلي عشان تفتح مشروع منفصل.':'اختر ملف STEP أو STP من داخل المحرر.');
@@ -71,7 +73,7 @@ window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
  }
  const labels={open:'مفتوح',locked:'مقفول',unknown:'حالة الرابط غير متاحة',published:'رابط قديم ثابت',publishing:'محاولة نشر قديمة معلّقة',draft:'مسودة خاصة'};
  async function list(preserve=false){
-  const run=epoch,data=await json(route);if(run!==epoch)return null;editorOrigin=checkedOrigin(data.editorOrigin);shareMode=!privateOnly&&data.shareMode==='managed'?'managed':'disabled';top().hidden=false;
+  const run=epoch,data=await json(route);if(run!==epoch)return null;hasProjectTrash=data.projectTrash===true;editorOrigin=checkedOrigin(data.editorOrigin);shareMode=!privateOnly&&data.shareMode==='managed'?'managed':'disabled';top().hidden=false;
   const dest=get('step-list');dest.replaceChildren();const item=text=>{const li=e('li',text);dest.append(li);return li;};
   if(!Array.isArray(data.drafts))throw Error('unverified list');
   if(!data.drafts.length)item('لسه مفيش مشروعات STEP محفوظة. افتح المحرر وحوّل ملفك، وبعدها اختر «احفظ مسودة».');
@@ -94,9 +96,9 @@ window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
   if(!(x?.buffer instanceof ArrayBuffer)||!x.buffer.byteLength)throw Error('import-required');
   if(x.buffer.byteLength>11*1024*1024)throw Error('source-too-large');
   const record={name:x.name,source:encode(x.buffer),...(x.converted instanceof ArrayBuffer?{converted:encode(x.converted)}:{}),state:x.state,flags:x.flags};
-  const path=route+'/drafts';const saved=active?await write(path+'/'+active.id,{...record,rev:active.rev}):await write(path,record);
+  const path=route+'/drafts';const saved=active?await write(path+'/'+active.id,{...record,rev:active.rev,...(hasProjectTrash?{archiveGeneration:active.generation}:{})}):await write(path,record);
   if(!idPattern.test(saved?.id)||!Number.isSafeInteger(saved.rev))throw Error('unverified-save');
-  if(run===epoch)track(saved);return saved;
+  if(run===epoch){track(saved);savedSnapshot=fingerprint(x);}return saved;
  }
  async function operate(task){
   if(!frame||!loaded||busy)return;const run=epoch;busy=true;controls();

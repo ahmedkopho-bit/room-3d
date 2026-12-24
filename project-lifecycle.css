@@ -1,0 +1,9 @@
+[data-project-action][hidden], .mwh-trash-dialog [hidden] { display: none !important; }
+[data-project-action] { margin: .35rem .2rem; min-height: 2.5rem; }
+[data-project-action='trash'] { color: #8b2727; border: 1px solid currentColor; border-radius: .45rem; background: #fff9f8; }
+.mwh-trash-dialog { background: #fff; color: #212121; border: 1px solid #bebbbb; border-radius: .8rem; box-sizing: border-box; font: inherit; inline-size: min(28rem, calc(100% - 1.5rem)); max-block-size: 85vh; padding: 1rem; }
+.mwh-trash-dialog::backdrop { background: #1a16155e; }
+.mwh-trash-dialog h2 { margin: 0 0 .75rem; font-size: 1.25rem; }
+.mwh-trash-dialog p { overflow-wrap: anywhere; }
+.mwh-trash-dialog button { min-height: 2.4rem; margin: .25rem; }
+.mwh-trash-dialog [data-project-action='confirm-trash'] { color: #8b2727; }

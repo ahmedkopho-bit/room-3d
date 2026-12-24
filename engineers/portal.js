@@ -18,7 +18,7 @@
  const marked=()=>document.cookie.split(';').some(v=>v.trim()===marker+'=yes');
  const mark=enabled=>{try{document.cookie=`${marker}=${enabled?'yes':''}; Max-Age=${enabled?604800:0}; Path=${cookiePath}; Secure; SameSite=Lax`;}catch{}};
  function canRemember(){if(!ownerEntry||!stay||!window.crypto?.subtle)return false;try{void sessionStorage.length;return navigator.cookieEnabled;}catch{return false;}}
- async function handshake(){keepRenderReturn();const verifier=random(),state=random();const challenge=unpadded(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));sessionStorage.setItem(flowKey,JSON.stringify({state,verifier,created:Date.now(),provider:providerEntry===true,release:/^[a-f0-9]{7,40}$/.test(params.get('release')||'')?params.get('release'):null}));return {state,challenge};}
+ async function handshake(){keepRenderReturn();const verifier=random(),state=random();const challenge=unpadded(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));sessionStorage.setItem(flowKey,JSON.stringify({state,verifier,created:Date.now(),provider:providerEntry===true,stepQa:ownerEntry&&params.get('stepQa')==='1',release:/^[a-f0-9]{7,40}$/.test(params.get('release')||'')?params.get('release'):null}));return {state,challenge};}
  function consumeFlow(){try{const x=JSON.parse(sessionStorage.getItem(flowKey)||'null');sessionStorage.removeItem(flowKey);return x;}catch{return null;}}
  const bridge=ticket=>{if(!valid(ticket))throw Error('missing handoff');location.replace(apiOrigin+'/remember/bridge#ticket='+ticket);};
  if(ownerEntry){document.title='محور | دخول المالك';get('heading').textContent=signInTitle;get('login-title').textContent='تسجيل الدخول — حساب المالك';get('role-entry').textContent='دخول المهندسين';get('role-entry').href='./';}
@@ -437,7 +437,9 @@
     else if(outcome==='ready'&&f?.state===h.get('state')&&valid(h.get('code'))&&valid(f.verifier)&&Date.now()-f.created<120_000){
      msg('جاري استعادة الدخول المحفوظ…');
      try{const ok=await authPost('/api/remember/redeem',{code:h.get('code'),verifier:f.verifier});if(ok.who?.role!=='owner')throw Error();
-      if(f.provider===true){u.searchParams.set('mode','owner');u.searchParams.set('section','provider');if(/^[a-f0-9]{7,40}$/.test(f.release||''))u.searchParams.set('release',f.release);history.replaceState(history.state,'',u);params=new URLSearchParams(u.search);providerEntry=true;}
+      if(f.provider===true){u.searchParams.set('mode','owner');u.searchParams.set('section','provider');if(/^[a-f0-9]{7,40}$/.test(f.release||''))u.searchParams.set('release',f.release);providerEntry=true;}
+      if(f.stepQa===true)u.searchParams.set('stepQa','1');
+      if(f.provider===true||f.stepQa===true){history.replaceState(history.state,'',u);params=new URLSearchParams(u.search);}
       activeDevice=true;showAccount(ok);}
      catch(e){if(e.status===401||e.status===403)mark(false);msg('تعذّر استعادة الدخول. سجّل دخولك من جديد.');}
     }else if((outcome==='missing'&&f?.state===h.get('state'))||outcome==='retry'){if(outcome==='missing')mark(false);msg('الدخول المحفوظ غير متاح الآن. سجّل دخولك من جديد.');}

@@ -1,6 +1,6 @@
 'use strict';
 window.MihwarProviderAdmin = function mountProviderAdmin({container, request}) {
-  const labels={photo:'صورة إلى مجسم 3D',interior:'التصور الداخلي',studio:'استوديو الصور والفيديو',furniture:'قسم الأساس',kitchen:'قسم المطابخ',survey:'رفع المقاسات','private-renders':'الرندرات الخاصة','step-edit':'محرر STEP','cut-list':'قائمة التقطيع',nesting:'ترتيب الألواح',musaeer:'المُسعِّر'};
+  const labels={photo:'صورة إلى مجسم 3D',furniture:'قسم الأساس',kitchen:'قسم المطابخ',survey:'رفع المقاسات','private-renders':'الرندرات الخاصة','step-edit':'محرر STEP','cut-list':'قائمة التقطيع',nesting:'ترتيب الألواح',musaeer:'المُسعِّر'};
   let generation=0,cursor=null,busy=false,addMode=null;
   const node=(tag,text,classes)=>{
     const e=document.createElement(tag);if(text)e.textContent=text;if(classes)e.className=classes;return e;

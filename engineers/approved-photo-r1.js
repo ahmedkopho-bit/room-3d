@@ -1,0 +1,12 @@
+'use strict';
+(()=>{
+ const id=x=>document.getElementById(x),file=id('p3file'),crop=id('p3cropbox'),ask=id('p3ask'),ctl=id('p3ctl'),view=id('t2view'),original=id('mwPhotoSource'),img=id('mwPhotoOriginal'),waiting=id('mwPhotoWaiting'),pick=id('p3pick');
+ if(!file||!crop||!ask||!ctl||!view||!original||!img||!waiting||!pick)return;
+ const caption=id('mwPhotoCaption'),previous=id('mwPhotoPrevious'),status=id('p3st');let url=null,selected=false,hasNew=false,cropPreview=null;
+ const sync=()=>{const running=pick.disabled,ready=ctl.style.display!=='none'&&!!view.querySelector('canvas');view.hidden=!ready;waiting.hidden=ready;waiting.textContent=running?'جاري تجهيز المجسّم…':'يظهر المجسّم هنا بعد اختيار الصورة والموافقة على التحويل.';original.hidden=!selected||crop.style.display!=='none';previous.hidden=!hasNew||!ready;const marked=!!cropPreview;const src=marked?cropPreview:url;if(src&&img.getAttribute('src')!==src)img.src=src;caption.textContent=marked?'التحديد قبل الرفع':'الصورة الأصلية قبل القص';pick.textContent=selected?'غيّر الصورة':'اختر صورة…';};
+ function clear(){selected=false;cropPreview=null;img.removeAttribute('src');if(url)URL.revokeObjectURL(url);url=null;sync();}
+ file.addEventListener('change',()=>{const f=file.files?.[0];if(!f||!f.type.startsWith('image/')||f.size>10*1024*1024)return;clear();url=URL.createObjectURL(f);img.src=url;selected=true;hasNew=true;sync();},true);
+ img.addEventListener('error',clear);id('p3cropno').addEventListener('click',clear);id('p3no').addEventListener('click',clear);
+ id('p3cropgo').addEventListener('click',()=>{const c=id('p3crop');try{cropPreview=c.toDataURL('image/png');}catch{cropPreview=null;}});id('p3cropall').addEventListener('click',()=>{cropPreview=null;});
+ const watch=new MutationObserver(()=>{if(status.textContent.startsWith('تم!'))hasNew=false;sync();});watch.observe(status,{childList:true});for(const e of [crop,ask,ctl])watch.observe(e,{attributes:true,attributeFilter:['style']});watch.observe(pick,{attributes:true,attributeFilter:['disabled']});watch.observe(view,{childList:true});sync();
+})();

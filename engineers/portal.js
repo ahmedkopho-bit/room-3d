@@ -192,6 +192,7 @@
   if(providerEntry||!access)return;
   const shortcut=params.get('shortcut');
   if(shortcut==='foundation')return foundation();
+  if(shortcut==='legacyKitchen')return openSectionDocument('kitchen');
   if(Object.hasOwn(kitchenShortcutDocs,shortcut))return openSectionDocument(shortcut);
   if(['survey','surveyPlan','surveyAR','surveyFurniture'].includes(shortcut))return openSectionDocument('survey');
   if(['bedroom','niche','drilling','coffee'].includes(shortcut))return openSectionDocument(shortcut);
@@ -228,7 +229,7 @@
    get('provider-admin').hidden=tile!=='provider-admin-tab';get('renders-work').hidden=tile!=='renders-tab';get('step-work').hidden=tile!=='step-tab';get('tool-notice').hidden=true;get('design-work').hidden=true;
    get('section-documents').hidden=true;for(const f of sectionFrames.values())f.hidden=true;
    get('section-bar').hidden=!tile;const display=tiles.find(b=>b.id===tile)?.querySelector('strong')?.textContent||'';get('section-title').textContent=display;
-   for(const tag of menu)get(tag).hidden=!!tile||!access;document.body.classList.toggle('section-open',!!tile);document.body.classList.toggle('section-inline',['tool-photo','tool-interior','tool-studio','tool-furniture'].includes(tile));
+   for(const tag of menu)get(tag).hidden=!!tile||!access;const legacyEntries=get('legacy-project-entries');if(legacyEntries)legacyEntries.hidden=!!tile||!access||!owner;document.body.classList.toggle('section-open',!!tile);document.body.classList.toggle('section-inline',['tool-photo','tool-interior','tool-studio','tool-furniture'].includes(tile));
    window.scrollTo(0,0);if(tile)get('section-title').focus({preventScroll:true});
  }
  function home(track=true){if(!access)return;if(track)nav.record('home');switchView(null);msg('');get('section-menu-title').focus({preventScroll:true});}
@@ -327,7 +328,11 @@
  get('design-wardrobe').onclick=()=>showDesign('tool-furniture','t5','wardrobe');get('design-tv').onclick=()=>showDesign('tool-furniture','t5','tv');
  for(const tile of tiles.filter(b=>b.dataset.otherTool))tile.onclick=()=>{
    if(!access)return;
-   if(tile.id==='tool-kitchen'||tile.id==='tool-survey'){openSectionDocument(tile.id==='tool-kitchen'?'kitchen':'survey');return;}
+   if(tile.id==='tool-kitchen'||tile.id==='tool-survey'){
+    const entry=tile.id==='tool-kitchen'?'kitchen':'survey';
+    if(owner){const field=new URL('field-projects.html',location.href);field.searchParams.set('entry',entry);field.searchParams.set('ui','owner-field-entry-r1');location.assign(field.href);}else void openSectionDocument(entry);
+    return;
+   }
    if(Object.hasOwn(knownDesign,tile.id)){showDesign(tile.id,knownDesign[tile.id]);return;}
  };
  async function openLegacyRenders(track=true){if(!await canOpenTool('renders-tab'))return;

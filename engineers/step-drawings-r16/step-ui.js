@@ -196,7 +196,8 @@ window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
     try{
      const snap=await save();if(run!==epoch)return;const route=activePath();
      const bundle=await command('publish-bundle');if(run!==epoch)return;const model=bundle?.files?.find(x=>x.name==='model.glb');if(!model?.data?.byteLength)throw Error('editor-unavailable');
-     const plan=await write(route+'/share-prepare',{rev:snap.rev,...selection,model:encode(model.data)});if(run!==epoch)return;
+     const doors=bundle.files.find(x=>x.name==='doors.json')?.data;const snapshot=window.StepClientSnapshot.pack(new Uint8Array(model.data),doors?new Uint8Array(doors):null);
+     const plan=await write(route+'/share-prepare',{rev:snap.rev,...selection,model:encode(snapshot)});if(run!==epoch)return;
      const response=await request(route+'/share-preview',body({ticket:plan.ticket}));const view=await response.blob();if(run!==epoch)return;
      if(plan.audience!==selection.audience||plan.minutes!==selection.minutes||!view.size)throw Error('unverified-preview');
      showPreview(route,plan,view,!!active);

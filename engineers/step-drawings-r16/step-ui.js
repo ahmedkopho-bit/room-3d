@@ -28,7 +28,7 @@ window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
   const sr=get('step-publish-help');if(sr){sr.textContent=!privateOnly&&shareMode==='managed'?'اختار مين يقدر يشوف العرض، وحدد وقت الانتهاء. مفيش رابط قبل تأكيدك.':'مشاركة الروابط الجديدة مش مفعّلة دلوقتي. الحفظ الخاص يظل متاح.';sr.hidden=!frame;}
  }
  function clearReview(){previewStop?.();previewStop=null;review().replaceChildren();review().hidden=true;}
- function unmount(){savedSnapshot=null;
+ function unmount(){cancelLibraryTrash?.();savedSnapshot=null;
   shop?.close();closingPrint?.();closingPrint=null;
   clearTimeout(readyTimer);readyState?.reject(Error('closed'));readyState=null;
   for(const c of commands.values()){clearTimeout(c.timer);c.reject(Error('closed'));}commands.clear();frame=null;loaded=false;current=null;busy=false;slot().replaceChildren();slot().hidden=true;slot().inert=false;footer().hidden=true;clearReview();controls();
@@ -78,6 +78,17 @@ window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
   }catch(err){if(run===epoch){loader.hidden=false;f.hidden=true;loader.textContent=err.message==='editor-permission'?'صلاحية فتح المحرر غير متاحة.':'تعذّر فتح نموذج المشروع. ملفك المحفوظ ما اتغيرش.';status(err.message==='model-invalid'?'الهندسة المحفوظة مش مقروءة. المصدر محفوظ من غير تغيير.':'تعذّر فتح المحرر. جرّب ترجع لقائمة المشاريع أو أعد المحاولة.');}}
   finally{if(run===epoch){busy=false;controls();}}
  }
+ let cancelLibraryTrash=null;
+ function confirmLibraryTrash(d,row){
+  return new Promise(resolve=>{
+   const box=e('div','',{role:'group','aria-label':'تأكيد نقل المشروع للمهملات'});
+   const message=e('p','تنقل مشروع «'+d.title+'» للمهملات؟ تقدر تستعيده من المكتبة.');
+   const finish=ok=>{box.remove();cancelLibraryTrash=null;resolve(ok);};
+   const yes=b('أكد النقل للمهملات',()=>finish(true)),no=b('إلغاء',()=>{finish(false);queueMicrotask(()=>row.focus());});
+   box.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.preventDefault();no.click();}});
+   cancelLibraryTrash=()=>finish(false);box.append(message,yes,no);row.after(box);no.focus();
+  });
+ }
  async function trashSavedDraft(d,row){
   if(libraryTrashPending||route!==ownerRoute||!hasProjectTrash||qaMode||!row.isConnected)return;
   if(frame||busy){status('اقفل المحرر الأول من غير ما تفقد تعديلاتك، وبعدين ارجع للمكتبة.');return;}
@@ -98,7 +109,7 @@ window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
     return v;
    };
    const v=await checked();
-   if(!window.confirm('تنقل مشروع «'+d.title+'» للمهملات؟ تقدر تستعيده من المكتبة.'))return;
+   if(!await confirmLibraryTrash(d,row))return;
    const latest=await checked();
    if(!valid()||v.version!==latest.version||v.generation!==latest.generation)throw Error('changed');
    const receipt=await write(base+'/trash',{confirmed:true,generation:latest.generation,version:latest.version});
@@ -110,7 +121,7 @@ window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
  }
  const labels={open:'مفتوح',locked:'مقفول',unknown:'حالة الرابط غير متاحة',published:'رابط قديم ثابت',publishing:'محاولة نشر قديمة معلّقة',draft:'مسودة خاصة'};
  async function list(preserve=false){
-  const run=epoch,data=await json(route);if(run!==epoch)return null;hasProjectTrash=data.projectTrash===true;editorOrigin=checkedOrigin(data.editorOrigin);shareMode=!privateOnly&&data.shareMode==='managed'?'managed':'disabled';top().hidden=false;
+  const run=epoch,data=await json(route);if(run!==epoch)return null;cancelLibraryTrash?.();hasProjectTrash=data.projectTrash===true;editorOrigin=checkedOrigin(data.editorOrigin);shareMode=!privateOnly&&data.shareMode==='managed'?'managed':'disabled';top().hidden=false;
   const dest=get('step-list');dest.replaceChildren();const item=text=>{const li=e('li',text);dest.append(li);return li;};
   if(!Array.isArray(data.drafts))throw Error('unverified list');
   if(!data.drafts.length)item('لسه مفيش مشروعات STEP محفوظة. افتح المحرر وحوّل ملفك، وبعدها اختر «احفظ مسودة».');

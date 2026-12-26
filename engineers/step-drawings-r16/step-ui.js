@@ -15,7 +15,7 @@ window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
  const qaPanel=()=>get('step-qa-controls');
  const idPattern=/^[a-f0-9]{24}$/;
  function status(text){note().textContent=text;const bottom=get('step-publish-status');if(bottom)bottom.textContent=text;}
- let hasProjectTrash=false,savedSnapshot=null;const fingerprint=x=>x?.buffer instanceof ArrayBuffer?JSON.stringify([x.name,encode(x.buffer),x.state,x.flags]):null;
+ let hasProjectTrash=false,savedSnapshot=null,libraryTrashPending=false;const fingerprint=x=>x?.buffer instanceof ArrayBuffer?JSON.stringify([x.name,encode(x.buffer),x.state,x.flags]):null;
  const nativeTrash=window.MihwarProjectLifecycle?.mount({editor:get('step-save').parentElement,library:get('step-list').parentElement,allowed:()=>hasProjectTrash&&!qaEditor&&!top().hidden,existing:()=>current?{id:current.id,version:String(current.rev)+'.'+current.generation,title:current.title,generation:current.generation,rev:current.rev,ready:!!frame&&loaded&&!busy&&!current.pending&&!slot().hidden}:null,read:p=>json(route+'/drafts'+p),write:(p,x)=>write(route+'/drafts'+p,x),beforeTrash:async()=>savedSnapshot!==null&&fingerprint(await command('snapshot'))===savedSnapshot,onTrash:async()=>{unmount();await list();},onRestore:async()=>list(true),report:text=>{note().textContent=text;const bottom=get('step-publish-status');if(bottom)bottom.textContent='';}});
  function controls(){nativeTrash?.sync();
   const on=!!frame&&loaded&&!busy&&!slot().hidden;
@@ -78,6 +78,36 @@ window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
   }catch(err){if(run===epoch){loader.hidden=false;f.hidden=true;loader.textContent=err.message==='editor-permission'?'صلاحية فتح المحرر غير متاحة.':'تعذّر فتح نموذج المشروع. ملفك المحفوظ ما اتغيرش.';status(err.message==='model-invalid'?'الهندسة المحفوظة مش مقروءة. المصدر محفوظ من غير تغيير.':'تعذّر فتح المحرر. جرّب ترجع لقائمة المشاريع أو أعد المحاولة.');}}
   finally{if(run===epoch){busy=false;controls();}}
  }
+ async function trashSavedDraft(d,row){
+  if(libraryTrashPending||route!==ownerRoute||!hasProjectTrash||qaMode||!row.isConnected)return;
+  if(frame||busy){status('اقفل المحرر الأول من غير ما تفقد تعديلاتك، وبعدين ارجع للمكتبة.');return;}
+  const run=epoch,base=ownerRoute+'/drafts/'+d.id;
+  const valid=()=>run===epoch&&route===ownerRoute&&hasProjectTrash&&!qaMode&&!top().hidden&&row.isConnected&&!frame&&!busy;
+  if(!valid())return;
+  libraryTrashPending=true;row.disabled=true;
+  try{
+   const checked=async()=>{
+    const v=await json(base+'/lifecycle');
+    if(!valid())throw Error('closed');
+    if(v?.id!==d.id||v?.state!=='active'||!Number.isSafeInteger(v?.rev)||v.rev!==d.rev||!Number.isSafeInteger(v?.generation)||v.generation<0||typeof v?.version!=='string'||!v.version)throw Error('changed');
+    if(v.eligible!==true||d.slug!==null||d.state!=='draft')throw Error('unsupported');
+    if(v.writable!==true||shareMode!=='managed'||!canRender)throw Error('protected');
+    const [share,render]=await Promise.all([json(base+'/share-status'),json('/api/private-renders/projects/stp-'+d.id)]);
+    if(!valid())throw Error('closed');
+    if(share?.active!==null||render?.project?.id!=='stp-'+d.id||render.project.hasRenders!==false)throw Error('protected');
+    return v;
+   };
+   const v=await checked();
+   if(!window.confirm('تنقل مشروع «'+d.title+'» للمهملات؟ تقدر تستعيده من المكتبة.'))return;
+   const latest=await checked();
+   if(!valid()||v.version!==latest.version||v.generation!==latest.generation)throw Error('changed');
+   const receipt=await write(base+'/trash',{confirmed:true,generation:latest.generation,version:latest.version});
+   if(!valid())return;
+   if(receipt?.id!==d.id||receipt.state!=='trash'||receipt.generation!==latest.generation+1)throw Error('changed');
+   await list(true);if(run===epoch)status('اتنقل المشروع للمهملات.');
+  }catch(err){if(run===epoch&&row.isConnected&&err?.message!=='closed')status(err?.message==='unsupported'?'المسودة دي مش مؤهلة للنقل للمهملات. ما اتغيّرتش.':err?.message==='protected'?'المشروع محمي أو حالة الروابط والرندرات مش مؤكدة. ما اتنقلش للمهملات.':'ما اتأكدناش من العملية. حدّث المكتبة قبل ما تحاول تاني.');}
+  finally{libraryTrashPending=false;if(row.isConnected)row.disabled=false;}
+ }
  const labels={open:'مفتوح',locked:'مقفول',unknown:'حالة الرابط غير متاحة',published:'رابط قديم ثابت',publishing:'محاولة نشر قديمة معلّقة',draft:'مسودة خاصة'};
  async function list(preserve=false){
   const run=epoch,data=await json(route);if(run!==epoch)return null;hasProjectTrash=data.projectTrash===true;editorOrigin=checkedOrigin(data.editorOrigin);shareMode=!privateOnly&&data.shareMode==='managed'?'managed':'disabled';top().hidden=false;
@@ -87,6 +117,7 @@ window.mihwarStepUI=({get,request,json,onEditor,openPrivateRender})=>{
   for(const d of data.drafts){
    if(!idPattern.test(d.id))continue;const li=item(d.title+' · '+(labels[d.state]||'مسودة خاصة')+' ');const url=oldUrl(d);if(url)li.append(link(url,'افتح الرابط القديم'));if(d.sourceAvailable===false){li.append(e('span','الأصل غير متاح لهذه العضوية. السجل لم يتغيّر.'));continue;}li.append(b('افتح للتعديل',()=>void openDraft(d)));
    if(canRender)li.append(b('إنشاء ريندر خاص',()=>openPrivateRender?.('stp-'+d.id)));
+   if(route===ownerRoute&&hasProjectTrash&&!qaMode){const trash=b('حذف المشروع',()=>void trashSavedDraft(d,trash));trash.setAttribute('aria-label','حذف المشروع: '+d.title+' (نقل للمهملات)');li.append(trash);}
   }
   for(const x of data.rooms||[]){const li=item(x.label+' · '+(labels[x.state]||labels.unknown)+' ');li.append(b('أرفق STEP للتعديل',()=>void editor(null,x.label)));}
   if(!Array.isArray(data.rooms))item('حالة الروابط القديمة مش متاحة حاليًا.');

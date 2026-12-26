@@ -30,6 +30,19 @@ window.MihwarStepShareViewer=(()=>{
   addEventListener('message',received);host.replaceChildren(note,f);
   return ()=>{removeEventListener('message',received);f.remove();note.remove();};
  }
+ // The original client tools run in a dedicated document. Removing it also stops
+ // its rendering, camera/recording and any browser AR session when the grant ends.
+ function clientView(host,blob,meta){
+  const f=document.createElement('iframe');f.className='step-client-frame';f.title=meta.title;
+  f.style.cssText='display:block;width:100%;height:min(92dvh,1000px);min-height:470px;border:0';
+  f.src=new URL('step-client-frame.html?v=2',location.href).href;
+  f.sandbox='allow-scripts allow-same-origin allow-downloads allow-modals';f.allow='xr-spatial-tracking';
+  const receive=e=>{if(e.origin!==location.origin||e.source!==f.contentWindow||e.data?.kind!=='mihwar-client-ready')return;
+    f.contentWindow.postMessage({kind:'mihwar-client-model',blob,title:meta.title},location.origin);
+  };
+  addEventListener('message',receive);host.replaceChildren(f);
+  return ()=>{removeEventListener('message',receive);f.remove();};
+ }
  const requestBody=key=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key}),cache:'no-store',credentials:'omit',redirect:'error'});
  function mount({host,key,mode,request}){
   let closed=false,draw=null,timer=null,run=0,last=null;
@@ -45,13 +58,13 @@ window.MihwarStepShareViewer=(()=>{
    try{
     if(loading)message('جاري التأكد من صلاحية الرابط…');
     const meta=await status();if(closed||my!==run)return;
-    if(typeof meta?.title!=='string'||!Number.isSafeInteger(meta.expires)||meta.audience!==mode)throw Error('invalid response');
+    if(typeof meta?.title!=='string'||!Number.isSafeInteger(meta.expires)||meta.expires<=Date.now()||meta.audience!==mode)throw Error('invalid response');
     if(!draw||last!==meta.rev){const response=await request('/api/step-share/'+mode+'/model',requestBody(key));const blob=await response.blob();if(closed||my!==run)return;
-     if(blob.size<20||blob.size>12*1024*1024)throw Error('invalid model');clear();draw=preview(figure,blob,meta.title);last=meta.rev;
+     if(blob.size<20||blob.size>12*1024*1024)throw Error('invalid model');clear();draw=clientView(figure,blob,meta);last=meta.rev;
     }
-    message(meta.title+' · ينتهي '+new Date(meta.expires).toLocaleString('ar',{dateStyle:'medium',timeStyle:'short'}));
+    if(mode==='public')document.title=meta.title;message('');
     // The API checks each new request. A copy already received cannot be recalled.
-    timer=setTimeout(()=>{if(!document.hidden)void check(false);},Math.max(300,meta.expires-Date.now()+100));
+    timer=setTimeout(()=>{clear();void check(false);},Math.max(0,meta.expires-Date.now()));
    }catch(err){if(closed||my!==run)return;clear();message(err?.status===404||err?.status===403?'الرابط منتهي أو اتلغى، أو مش مسموح للحساب ده.':'العرض مش متاح حاليًا. حدّث الصفحة عشان تحاول من جديد.');}
   }
   const visibility=()=>{if(!closed&&!document.hidden)void check(false);};document.addEventListener('visibilitychange',visibility);

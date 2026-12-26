@@ -2,12 +2,14 @@
 (()=>{
  const api='https://mihwar-engineers-staging.onrender.com', $=id=>document.getElementById(id), note=s=>$('notice').textContent=s;
  const exact=/^[a-f0-9]{32}$/,tokenPattern=/^[a-f0-9]{64}$/,surveyURL=new URL('../survey/index.html',location.href),params=new URL(location.href).searchParams;
- const base='/api/new-projects', contextBase=base+'/context';let token=null,tools={},frame=null,leave=null,bound=false,launch=null;
+ const embedded=params.size===1&&params.get('embedded')==='survey';
+ const base='/api/new-projects', contextBase=base+'/context';let token=null,tools={},frame=null,leave=null,bound=false,launch=null,embeddedBridge=null;
  const unavailable=()=>Object.assign(Error('Unavailable'),{status:404});
  async function call(path,options={}){
   const {method='GET',headers={},body}=options, auth=token;
   if(![base+'/access',base+'/survey/document',base+'/kitchen/handoff','/api/login','/api/logout'].includes(path)&&!path.startsWith(base+'/survey/projects')&&!path.startsWith(contextBase))throw unavailable();
-  const r=await fetch(api+path,{method,headers:{...headers,...(auth?{Authorization:'Bearer '+auth}:{})},...(body===undefined?{}:{body}),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+  const optionsForRequest={method,headers,...(body===undefined?{}:{body})};
+  const r=embedded?await embeddedBridge.request(path,optionsForRequest):await fetch(api+path,{method,headers:{...headers,...(auth?{Authorization:'Bearer '+auth}:{})},...(body===undefined?{}:{body}),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
   if(auth!==token)throw unavailable();if(!r.ok){const body=await r.json().catch(()=>null);throw Object.assign(Error('Request unavailable'),{status:r.status,code:body?.code});}return r;
  }
  const json=async(p,options)=>(await call(p,options)).json(), post=(p,body)=>json(p,{method:'POST',...(body===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
@@ -45,5 +47,13 @@
  $('login').onsubmit=async e=>{e.preventDefault();if($('submit').disabled)return;$('submit').disabled=true;note('جاري تسجيل الدخول…');const password=$('password').value;$('password').value='';
   try{const data=await post('/api/login',{email:$('email').value,password});if(!tokenPattern.test(data?.token||''))throw unavailable();token=data.token;tools=await json(base+'/access');if(tools.survey!==true&&tools.kitchen!==true)throw unavailable();$('team').hidden=false;$('sign-in').hidden=true;$('survey').hidden=tools.survey!==true;$('kitchen').hidden=tools.kitchen!==true;note('');if(tools.survey&&tools.kitchen)void ctx.signedIn();if(params.get('entry')==='kitchen'&&tools.kitchen){const q={};for(const key of ['id','contextProject','contextItem','contextVersion','contextExpectedVersion'])if(params.getAll(key).length===1&&exact.test(params.get(key)))q[key]=params.get(key);if(q.id&&q.contextProject||q.contextVersion&&q.contextExpectedVersion)throw unavailable();await kitchen(q);}else if(params.getAll('entry').length===1&&params.get('entry')==='survey'&&tools.survey===true)showSurvey();}
   catch(e){if(!$('team').hidden){failed();return;}if(token)await post('/api/logout').catch(()=>{});token=null;tools={};note(e.status===401?'بيانات الدخول غير صحيحة.':'المساحة الجديدة غير متاحة لهذا الحساب الآن. المشروعات الحالية لم تتغيّر.');}finally{$('submit').disabled=false;}};
+ if(embedded){
+  $('sign-in').hidden=true;$('team').hidden=true;document.querySelector('main > header').hidden=true;$('team').querySelector('nav').hidden=true;
+  if(window.parent===window)return;
+  const menu=new URL('index.html',location.href);
+  try{const p=new URL(window.parent.location.href);if(p.origin!==menu.origin||![menu.pathname,menu.pathname.replace(/index\.html$/,'')].includes(p.pathname))return;}catch{return;}
+  window.MihwarEmbeddedFieldSurvey=bridge=>{if(embeddedBridge||typeof bridge?.request!=='function'||typeof bridge?.registerLeave!=='function')return;embeddedBridge=bridge;token='embedded';tools={survey:true};$('team').hidden=false;bridge.registerLeave(mayLeave);showSurvey();};
+  return;
+ }
  $('submit').disabled=false;
 })();

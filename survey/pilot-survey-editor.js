@@ -1,11 +1,28 @@
 /* Account-backed survey editor. The signed-in portal owns HTTP and never sends an access token into this frame. */
 (()=>{'use strict';
+const focusCss=document.createElement('link');focusCss.rel='stylesheet';focusCss.href=new URL('pilot-survey-layout-r1.css',document.currentScript.src).href;document.head.append(focusCss);
 const $=id=>document.getElementById(id),M=window.MihwarSurveyModel,C=window.MihwarSurveyExports,Site=window.MihwarSite;
 const clone=M.clone,opt=(v,t)=>new Option(t,v),fmt=(x,k=1)=>Number(x.toFixed(k)).toLocaleString('en-GB',{maximumFractionDigits:k}), modeAr={rect:'مستطيل',L:'L',U:'U',orth:'شطرة متعامدة',free:'حر / مائل'},modeFilename={rect:'rectangle',L:'L',U:'U',orth:'orthogonal',free:'freeform'};
 const insetLabel=document.createElement('label'),insetInput=document.createElement('input');insetLabel.dataset.field='inset';insetLabel.append('البعد للداخل من الحيطة مم ',insetInput);insetInput.id='inset';insetInput.type='number';insetInput.min='0';insetInput.step='any';document.querySelector('[data-field=depth]').after(insetLabel);
 const parkedBox=document.createElement('section');parkedBox.className='survey-parked';parkedBox.hidden=true;$('itemList').after(parkedBox);
+const suCreate=(tag,text='',cls='')=>Object.assign(document.createElement(tag),{textContent:text,className:cls});
+const planCard=$('plan').closest('.canvasCard'),elevCard=$('elev').closest('.canvasCard'),geo=$('geometryTitle').closest('.box'),site=$('featureTitle').closest('.box'),fields=$('featureType').closest('.featureForm');
+const focusSurvey=suCreate('section','','box suFocus'),suGrid=suCreate('div','','suGrid'),suSide=suCreate('aside','','suSide'),suMain=suCreate('div','','suMain'),suInputs=suCreate('div','','suInputs'),suWalls=suCreate('div','','suWalls'),suTypes=suCreate('div','','suTypes'),suItems=suCreate('div','','suItems'),suTag=suCreate('span','','suTag'),suAdvanced=suCreate('details','','suAdvanced');
+const suTitle=elevCard.querySelector('h3');suTitle.id='suElevTitle';focusSurvey.setAttribute('aria-labelledby',suTitle.id);
+const suButton=(label,fn,active=false)=>{const b=suCreate('button',label,'light');b.type='button';b.onclick=fn;b.setAttribute('aria-pressed',String(active));return b;};
+planCard.querySelector('h3').textContent='اختيار الحيطة';planCard.querySelector('.canvasHead span').hidden=true;planCard.querySelector('p').hidden=true;
+elevCard.querySelector('.canvasHead').append(suTag);$('wallChoice').hidden=true;suAdvanced.append(suCreate('summary','نوع العنصر وموقعه'));elevCard.querySelector('p').hidden=true;
+for(const key of ['offset','itemWidth','itemHeight','bottom','depth','inset'])suInputs.append($(key).closest('label'));
+for(const key of ['applyFeature','cancelFeature'])suInputs.append($(key));suInputs.append($('siteStatus'));
+const safePick=fn=>{if(pendingFields.size){note('اعتمد القيم الحالية أو الغِ تعديل العنصر قبل اختيار عنصر أو حيطة تانية.',true,'siteStatus');return;}fn();};
+suAdvanced.append(fields);suSide.append(planCard,suWalls,suCreate('h3','عناصر على الحيطة'),suTypes,suItems,suAdvanced);suMain.append(elevCard,suInputs);suGrid.append(suSide,suMain);focusSurvey.append(suGrid);geo.before(focusSurvey);site.querySelector('p').textContent='العناصر المسجلة على الحيطان، والعناصر التي تحتاج مراجعة بعد تغيير شكل الغرفة.';
+$('offset').closest('label').firstChild.textContent='من الركن (مم)';$('itemWidth').closest('label').firstChild.textContent='عرض العنصر (مم)';$('itemHeight').closest('label').firstChild.textContent='ارتفاع العنصر (مم)';
+function startSurveyFeature(type){safePick(()=>{feature=parkedFeature=null;$('featureType').value=type;paint();suAdvanced.open=type==='socket';const input=type==='none'?$('applyFeature'):$('offset');input.focus({preventScroll:true});});}
+function paintSurveyFocus(w,f,pending){const chosen=w.find(x=>x.id===wall);suTitle.textContent=`واجهة الحيطة ${wall}`;if(pending)suAdvanced.open=true;suTag.textContent=pending?`${pending.item.id} · يحتاج ربطًا`:f?`${M.kinds[f.t][0]} · ${f.id}`:`${fmt(chosen.len)} مم`;suWalls.replaceChildren(...w.map(x=>suButton(x.id,()=>safePick(()=>setWall(x.id)),x.id===wall)));
+ const t=$('featureType').value;suTypes.replaceChildren(...[['door','+ باب'],['window','+ شباك'],['socket','+ خدمة']].map(([kind,label])=>{const b=suButton(label,()=>startSurveyFeature(kind),!f&&!pending&&(kind==='socket'? !['door','window','none'].includes(t):t===kind));b.disabled=!!pending;return b;}));
+ const found=d.items.filter(x=>x.wallId===wall);suItems.replaceChildren(...found.map(x=>suButton(`${x.id} · ${M.kinds[x.t][0]}`,()=>safePick(()=>setFeature(x.id)),x.id===feature)));suItems.hidden=!found.length;const byDoor=t==='door';$('itemWidth').closest('label').firstChild.textContent=byDoor?'عرض الباب (مم)':t==='window'?'عرض الشباك (مم)':'عرض العنصر (مم)';$('itemHeight').closest('label').firstChild.textContent=byDoor?'ارتفاع الباب (مم)':t==='window'?'ارتفاع الشباك (مم)':'ارتفاع العنصر (مم)'; }
 const pendingFields=new Set(), stagedGeometry=['width','length','height','thickness','slab','wallLength','coords'], stagedFeature=['offset','itemWidth','itemHeight','depth','bottom','inset'];
-for(const id of [...stagedGeometry,...stagedFeature])$(id).addEventListener('input',()=>pendingFields.add(id));
+for(const id of [...stagedGeometry,...stagedFeature])$(id).addEventListener('input',()=>{pendingFields.add(id);if(stagedFeature.includes(id))$('cancelFeature').hidden=false;});
 function requireApplied(){if(!pendingFields.size)return;const id=pendingFields.values().next().value;throw Error(stagedFeature.includes(id)?'في قيم عنصر لسه ما اتعمدتش. اضغط سجّل أو اعتمد تعديل العنصر أو الغِ التعديل قبل الحفظ أو التصدير.':'في مقاسات لسه ما اتعمدتش. اضغط زر الاعتماد المقابل قبل الحفظ أو التصدير.');}
 let d=M.empty(),prior=[],next=[],wall=d.walls[0],corner=0,feature=null,parkedFeature=null,drag=null,pendingCoords=null,api=null,active=null,baseline='',versionConflict=false,timer=0,job=null,online=false,loadingList=false,cursor=null;
 const snapshot=()=>JSON.stringify(M.exportJSON(d));
@@ -53,7 +70,7 @@ function featureFields(reset=false){const t=$('featureType').value,f=M.kinds[t],
  for(const key of ['offset','itemWidth','bottom','itemHeight','depth','inset'])document.querySelector(`[data-field=${key}]`).hidden=t==='none'||key==='inset'&&!M.offsetKind(t)||key==='itemHeight'&&t==='gypsum'||key==='depth'&&M.opening(t)||key==='bottom'&&['door','skirting'].includes(t);
  $('applyFeature').textContent=parkedFeature?`اربط ${parkedFeature} في الموقع الجديد`:item?`اعتمد تعديل ${item.id}`:'+ سجّل العنصر';$('cancelFeature').hidden=!item;
 }
-$('featureType').onchange=()=>{if(parkedFeature){$('featureType').value=d.parked.find(p=>p.item.id===parkedFeature).item.t;return;}if(feature){const prev=feature;feature=null;featureFields(true);feature=prev;featureFields(false);}else featureFields(true);};
+$('featureType').onchange=()=>{if(parkedFeature){$('featureType').value=d.parked.find(p=>p.item.id===parkedFeature).item.t;return;}if(feature){const prev=feature;feature=null;featureFields(true);feature=prev;featureFields(false);}else featureFields(true);paintSurveyFocus(M.walls(d),d.items.find(x=>x.id===feature),null);};
 $('cancelFeature').onclick=()=>{feature=parkedFeature=null;paint();note('',false,'siteStatus');};
 $('applyFeature').onclick=guarded(()=>{const v=clone(d),t=$('featureType').value,id=parkedFeature||feature||'S'+v.featureSeq++,wallId=$('featureWall').value;if(!d.walls.includes(wallId))throw Error('اختار الحيطة الجديدة للعنصر الأول.');
  if(!feature&&!parkedFeature&&d.items.length+(d.parked?.length||0)>=48)throw Error('الحد الأقصى 48 عنصرًا.');const value={id,t,wallId};
@@ -85,11 +102,11 @@ function draw(a){const narrow=narrowDiagram.matches, p=$('plan'),v=$('elev'),ws=
  a.p.forEach((z,i)=>{const A=q(z),B=q(center),dx=B.x-A.x,dy=B.y-A.y,r=Math.hypot(dx,dy)||1;el('circle',p,{cx:A.x,cy:A.y,r:narrow?9:6.5,class:`corner${corner===i?' active':''}`});el('circle',p,{cx:A.x,cy:A.y,r:narrow?27:14,class:'corner-hit','data-handle':'corner','data-id':i});const t=narrow?33:19;text(p,A.x+t*dx/r,A.y+t*dy/r+(narrow?8:3),`P${i+1}`,'svg-small');});
  const A=U.map(xy(0,0)),B=U.map(xy(w.len,a.h));el('rect',v,{x:A.x,y:B.y,width:B.x-A.x,height:A.y-B.y,class:'outline'});
  for(let k=narrow?1000:500;k<a.h;k+=narrow?1000:500){const tick=U.map(xy(0,k));line(v,tick,xy(B.x,tick.y),'guide');const inward=narrow&&tick.x<65;text(v,tick.x+(inward?7:-6),tick.y+(narrow?7:4),String(k),'svg-small',inward?'start':'end');}
- text(v,(A.x+B.x)/2,A.y+(narrow?30:25),`${w.id} · ${fmt(w.len,1)} × ${fmt(a.h,1)} mm`);
+ text(v,(A.x+B.x)/2,B.y-(narrow?16:10),`${w.id} · ${fmt(w.len,1)} × ${fmt(a.h,1)} mm`);
  for(const f of a.items.filter(f=>f.wallId===w.id&&f.t!=='none')){const P=U.map(xy(f.offset,f.bottom)),Q=U.map(xy(f.offset+f.width,topOf(f,a))),color=M.kinds[f.t][1],wid=Q.x-P.x,hei=P.y-Q.y;
-  el('rect',v,{x:P.x,y:Q.y,width:wid,height:hei,fill:color,stroke:color,class:'svg-feature','data-handle':'feature','data-id':f.id});
+  el('rect',v,{x:P.x,y:Q.y,width:wid,height:hei,fill:color,stroke:color,class:feature===f.id?'svg-feature suSelected':'svg-feature','data-handle':'feature','data-id':f.id});
   if(wid<15||hei<15)el('rect',v,{x:P.x-5,y:Q.y-5,width:Math.max(10,wid+10),height:Math.max(10,hei+10),fill:'transparent','data-handle':'feature','data-id':f.id});
-  text(v,(P.x+Q.x)/2,Q.y-(narrow?10:6),f.id,'svg-small');if(feature===f.id){const y=f.t==='gypsum'?P.y:Q.y;el('rect',v,{x:Q.x-(narrow?14:8),y:y-(narrow?14:8),width:narrow?28:16,height:narrow?28:16,rx:2,stroke:color,class:'svg-grip','data-handle':'itemSize','data-id':f.id});}
+  text(v,(P.x+Q.x)/2,Q.y-(narrow?10:6),f.id,'svg-small');if(feature===f.id){const base=A.y,dx=(P.x+Q.x)/2,dy=base+18;line(v,xy(A.x,dy),xy(Q.x,dy),'suDimension');for(const x of [A.x,P.x,Q.x])line(v,xy(x,base),xy(x,dy+4),'suDimension');if(f.offset>=w.len*.08)text(v,(P.x+A.x)/2,dy+(narrow?19:13),fmt(f.offset)+' mm','suDimensionText');if(f.width>=w.len*.08)text(v,dx,dy+(narrow?19:13),fmt(f.width)+' mm','suDimensionText');const y=f.t==='gypsum'?P.y:Q.y;el('rect',v,{x:Q.x-(narrow?14:8),y:y-(narrow?14:8),width:narrow?28:16,height:narrow?28:16,rx:2,stroke:color,class:'svg-grip','data-handle':'itemSize','data-id':f.id});}
  }
 }
 function asPoint(e,svg){return new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());}
@@ -122,7 +139,7 @@ function paint(){pendingFields.clear();syncShape();const w=M.walls(d);if(!d.wall
  $('wallRows').replaceChildren(...w.map(x=>{const r=document.createElement('tr'),label=document.createElement('td'),btn=document.createElement('button');btn.type='button';btn.textContent=x.id;btn.onclick=()=>setWall(x.id,true);label.append(btn);r.append(label);
   for(const txt of [fmt(x.len,4),`${fmt(M.angle(d,x.i),2)}°`]){const c=document.createElement('td');c.textContent=txt;r.append(c);}return r;}));
  const pending=d.parked?.find(p=>p.item.id===parkedFeature);if(!pending)parkedFeature=null;const f=d.items.find(f=>f.id===feature);if(!f)feature=null;if(pending){$('featureType').value=pending.item.t;$('featureWall').prepend(opt('','اختر الحيطة الجديدة'));$('featureWall').value='';}else if(f) {$('featureType').value=f.t;$('featureWall').value=f.wallId;}
- $('featureType').disabled=!!parkedFeature;featureFields(true);
+ $('featureType').disabled=!!parkedFeature;featureFields(true);paintSurveyFocus(w,f,pending);
  $('itemList').replaceChildren(...d.items.map(f=>{const li=document.createElement('li'),txt=document.createElement('span'),b=document.createElement('button'),del=document.createElement('button');
   txt.textContent=`${f.id} · ${M.kinds[f.t][0]} · ${f.wallId}`+(f.t==='none'?'':` · بداية ${fmt(f.offset,3)} · ${fmt(f.width,3)} × ${fmt(topOf(f,d)-f.bottom,3)} مم · منسوب ${fmt(f.bottom,3)}`);
   b.textContent='تعديل';b.setAttribute('aria-label',`تعديل ${f.id}`);b.onclick=()=>setFeature(f.id);del.textContent='حذف';del.setAttribute('aria-label',`حذف ${f.id}`);del.onclick=()=>{commit({...clone(d),items:d.items.filter(x=>x.id!==f.id)},`اتحذف ${f.id}. تقدر ترجّعه بالتراجع.`);};li.append(txt,b,del);return li;}));

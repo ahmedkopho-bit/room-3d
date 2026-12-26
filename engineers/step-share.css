@@ -9,3 +9,7 @@
 @media(max-width:600px){.step-share-card{margin:.55rem;padding:.75rem}.step-share-choice{align-items:start;flex-direction:column}}
 
 .step-share-iframe{border:0}.step-model-shell-page{margin:0;font:15px/1.35 system-ui,sans-serif;color:#23322e;background:#d9e2e1}.step-model-shell-page p{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.step-model-shell-page .step-share-model{height:100vh;border-radius:0}
+.step-share-page:has(.step-client-frame) {display:block;margin:0;background:#f4efe8}
+.step-share-page .step-share-card:has(.step-client-frame) {width:100%;max-width:none;margin:0;padding:0;border:0;border-radius:0;box-shadow:none}
+.step-share-page .step-client-frame {height:100dvh!important;min-height:0!important}
+#step-share-public>p:empty {display:none}

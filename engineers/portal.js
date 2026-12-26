@@ -229,7 +229,7 @@
    get('provider-admin').hidden=tile!=='provider-admin-tab';get('renders-work').hidden=tile!=='renders-tab';get('step-work').hidden=tile!=='step-tab';get('tool-notice').hidden=true;get('design-work').hidden=true;
    get('section-documents').hidden=true;for(const f of sectionFrames.values())f.hidden=true;
    get('section-bar').hidden=!tile;const display=tiles.find(b=>b.id===tile)?.querySelector('strong')?.textContent||'';get('section-title').textContent=display;
-   for(const tag of menu)get(tag).hidden=!!tile||!access;const legacyEntries=get('legacy-project-entries');if(legacyEntries)legacyEntries.hidden=!!tile||!access||!owner;document.body.classList.toggle('section-open',!!tile);document.body.classList.toggle('section-inline',['tool-photo','tool-interior','tool-studio','tool-furniture'].includes(tile));
+   for(const tag of menu)get(tag).hidden=!!tile||!access;const legacyEntries=get('legacy-project-entries'),legacyAccount=get('legacy-account-project-entries');if(legacyEntries)legacyEntries.hidden=!!tile||!access;if(legacyAccount)legacyAccount.hidden=!owner;document.body.classList.toggle('section-open',!!tile);document.body.classList.toggle('section-inline',['tool-photo','tool-interior','tool-studio','tool-furniture'].includes(tile));
    window.scrollTo(0,0);if(tile)get('section-title').focus({preventScroll:true});
  }
  function home(track=true){if(!access)return;if(track)nav.record('home');switchView(null);msg('');get('section-menu-title').focus({preventScroll:true});}
@@ -241,6 +241,17 @@
  const startController=window.MihwarDesignStart?.({get,onSelect:kind=>nav.record('foundation:'+kind),start(start){if(!access)return;if(start.kind==='bedroom'||start.kind==='niche'){const saved=sectionFrames.get(start.kind);if(!furniture.mayReplace())return;furniture.checkpoint();if(saved){saved.remove();sectionFrames.delete(start.kind);}return openSectionDocument(start.kind,start);}if(!furniture.mayReplace())return;furniture.checkpoint();return showDesign('tool-furniture','t5',start.kind,start);},open(kind){if(kind==='bedroom'||kind==='niche')openSectionDocument(kind);},canResume(kind){return kind==='bedroom'||kind==='niche'?sectionFrames.has(kind):kind===cabinetKind&&get('t5out').style.display!=='none';},resume(kind){if(kind==='bedroom'||kind==='niche')openSectionDocument(kind);else if(kind===cabinetKind){enterWorkshopScopes();nav.record('design:t5:'+kind);switchView('tool-furniture');get('design-work').hidden=false;pane('t5');window.__t5show?.();}}});
  for(const a of document.querySelectorAll('#design-foundation [data-section-doc]'))a.onclick=e=>{e.preventDefault();if(['drilling','coffee'].includes(a.dataset.sectionDoc)){if(a.dataset.sectionDoc==='drilling'){furniture.chooseDrill();return;}get('furn-library-alert').textContent='معاينة عينة ركن القهوة متوقفة مؤقتًا.';get('furn-library-title').scrollIntoView();return;}openSectionDocument(a.dataset.sectionDoc);};
  let kitchenLaunching=false;
+ async function openFieldKitchen(){
+  if(kitchenLaunching||!access||!owner)return;
+  kitchenLaunching=true;const token=access,tile=get('tool-kitchen');tile.setAttribute('aria-busy','true');msg('');
+  try{
+   const data=await (await request('/api/new-projects/kitchen/handoff',{method:'POST'})).json();
+   if(access!==token||activeTile)return;
+   if(!/^[a-f0-9]{64}$/.test(data?.ticket||''))throw Error('Kitchen handoff unavailable');
+   const u=new URL('kitchen/field-projects.html?cloud=1',root);u.hash='kh='+data.ticket;location.assign(u.href);
+  }catch(e){if(access===token&&!activeTile)error(e,'تعذّر فتح المطابخ الجديدة. حاول تاني.');}
+  finally{kitchenLaunching=false;tile.removeAttribute('aria-busy');}
+ }
  async function openKitchenStudio(){
   if(kitchenLaunching||!access)return;kitchenLaunching=true;const token=access,tile=get('tool-kitchen');tile.setAttribute('aria-busy','true');
   const u=new URL('kitchen/index.html?cloud=1',root);
@@ -330,6 +341,7 @@
    if(!access)return;
    if(tile.id==='tool-kitchen'||tile.id==='tool-survey'){
     const entry=tile.id==='tool-kitchen'?'kitchen':'survey';
+    if(owner&&entry==='kitchen'){void openFieldKitchen();return;}
     if(owner){const field=new URL('field-projects.html',location.href);field.searchParams.set('entry',entry);field.searchParams.set('ui','owner-field-entry-r1');location.assign(field.href);}else void openSectionDocument(entry);
     return;
    }

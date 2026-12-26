@@ -2,9 +2,10 @@
 const url=new URL(location.href), fresh=url.pathname.endsWith('/field-projects.html'), cloud=url.searchParams.get('cloud')==='1';if(!cloud)return;
 const incoming=new URLSearchParams(url.hash.slice(1)).get('kh'), ticket=/^[0-9a-f]{64}$/.test(incoming||'')?incoming:null;
 if(incoming!==null){url.hash='';history.replaceState(history.state,'',url);}
+const menuOrigin=fresh&&url.searchParams.get('from')==='menu'&&url.searchParams.getAll('from').length===1&&!['id','contextProject','contextItem','contextVersion','contextExpectedVersion'].some(k=>url.searchParams.has(k));
 const origin='https://mihwar-engineers-staging.onrender.com', main=document.querySelector('#rpStandalone');let token=null,who=null,loginBusy=false;const listeners=new Set();
 const el=(name,label='',attrs={})=>{const e=document.createElement(name);e.textContent=label;for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e;};
-const card=el('section','',{class:'kCloudAuth',id:'kCloudAuth','aria-labelledby':'kAuthTitle'}),status=el('p','',{role:'status'}),openAccount=el('a','متابعة إلى تسجيل الدخول في محور',{href:portalEntry().href,class:'kCloudLocal',id:'kCloudContinue'}),back=el('a','رجوع لمحور',{href:fresh?'../engineers/field-projects.html':'../engineers/'});
+const card=el('section','',{class:'kCloudAuth',id:'kCloudAuth','aria-labelledby':'kAuthTitle'}),status=el('p','',{role:'status'}),openAccount=el('a','متابعة إلى تسجيل الدخول في محور',{href:portalEntry().href,class:'kCloudLocal',id:'kCloudContinue'}),back=el('a','رجوع لمحور',{href:fresh&&!menuOrigin?'../engineers/field-projects.html':'../engineers/'});
 card.append(el('h1','مطابخ محور',{id:'kAuthTitle'}),el('p','افتح مشاريع حسابك من شاشة دخول محور.'),status,openAccount,back);main.before(card);main.hidden=true;
 async function send(path,body,auth=true,grant=token){const headers={};if(body!==undefined)headers['Content-Type']='application/json';if(auth&&grant)headers.Authorization='Bearer '+grant;
  if(fresh&&/^\/api\/kitchen\/(?:projects|context-[a-z]+)(?:[/?]|$)/.test(path))path=path.replace('/api/','/api/new-projects/');
@@ -23,7 +24,7 @@ function canonicalSearch(p){const q=new URLSearchParams({cloud:'1',}),id=/^[a-f0
  if(contextKeys.some(k=>p.has(k))){const [project,item,version,expected]=contextKeys.map(k=>exact(k,id));if(!p.has('id')&&project&&item&&(!p.has('contextVersion')||version)&&(!p.has('contextExpectedVersion')||expected)&&!(version&&expected)){q.set('contextProject',project);q.set('contextItem',item);if(version)q.set('contextVersion',version);if(expected)q.set('contextExpectedVersion',expected);}}
  else if(exact('id',id))q.set('id',exact('id',id));const release=exact('release',/^[a-f0-9]{7,40}$/);if(release)q.set('release',release);return '?'+q;}
 
-function portalEntry(){const destination=new URL(fresh?'../engineers/field-projects.html':'../engineers/',location.href);destination.searchParams.set('entry','kitchen');for(const [k,v] of new URLSearchParams(canonicalSearch(url.searchParams))){if(k!=='cloud'&&k!=='release')destination.searchParams.set(k,v);}return destination;}
+function portalEntry(){const destination=new URL(fresh&&!menuOrigin?'../engineers/field-projects.html':'../engineers/',location.href);if(menuOrigin){destination.searchParams.set('shortcut','fieldKitchen');return destination;}destination.searchParams.set('entry','kitchen');for(const [k,v] of new URLSearchParams(canonicalSearch(url.searchParams))){if(k!=='cloud'&&k!=='release')destination.searchParams.set(k,v);}return destination;}
 function showContinue(text){openAccount.href=portalEntry().href;openAccount.hidden=false;status.textContent=text;}
 const canResume=()=>!!globalThis.crypto?.subtle&&navigator.cookieEnabled;
 async function proof(slot){const here=new URL(location.href);const state=nonce(),verifier=nonce();const challenge=unpad(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));const data={slot,state,verifier,at:Date.now(),route:canonicalSearch(here.searchParams)};saved(flow,JSON.stringify(data));if(!saved(flow))throw Error();return {slot,state,challenge,owner:false};}

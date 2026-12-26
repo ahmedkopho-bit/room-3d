@@ -95,7 +95,7 @@
 
  const param=c=>c?'?after='+id(c):'';
  function clearPreview(){if(shown)URL.revokeObjectURL(shown);shown=null;get('render-preview').removeAttribute('src');get('preview-figure').hidden=true;get('preview-help').hidden=false;}
- function reset(){clearToolView();providerAdmin?.clear();adminState('disabled');stored(tabKey,null);access=null;privateRendersEnabled=false;privateRendersUI?.leave();privateRendersUI=null;clearPrivateStep();nav.stop();document.body.classList.add('gated');clearSectionFrames();startController?.reset();stepFlow?.close();document.body.classList.remove('section-open');if(designBoot){get('design-work').hidden=true;location.replace(location.href);return;}access=null;owner=false;stepEnabled=false;get('unified-tabs').hidden=true;switchView(null,true);epoch++;projectPage=null;draftPage=null;clearPreview();get('file').value='';get('login').reset();document.title=signInDocTitle;get('heading').textContent=signInTitle;get('signin').hidden=false;get('work').hidden=true;get('projects').replaceChildren();get('versions').replaceChildren();}
+ function reset(){clearToolView();providerAdmin?.clear();adminState('disabled');stored(tabKey,null);access=null;privateRendersEnabled=false;privateRendersUI?.leave();privateRendersUI=null;clearPrivateStep();nav.stop();document.body.classList.add('gated');clearSectionFrames();startController?.reset();stepFlow?.close();document.body.classList.remove('section-open');if(designBoot){get('design-work').hidden=true;location.replace(location.href);return;}access=null;owner=false;stepEnabled=false;get('unified-tabs').hidden=true;switchView(null,true);epoch++;projectPage=null;draftPage=null;clearPreview();get('file').value='';get('login').reset();get('login').hidden=false;document.title=signInDocTitle;get('heading').textContent=signInTitle;get('signin').hidden=false;get('work').hidden=true;get('projects').replaceChildren();get('versions').replaceChildren();}
  function sessionError(e){
   if(!access||!(e.status===401||e.code==='account_disabled'))return false;
   if(furniture.active())furniture.disconnect(true);const recover=e.status===401&&activeDevice&&marked();stored(tabKey,null);
@@ -130,6 +130,7 @@
  const nav=window.MihwarSectionHistory(restoreScreen);
  const stepFlow=window.mihwarStepUI?.({get,request,json,onEditor:()=>nav.record('step:editor'),openPrivateRender:pid=>openPrivateRenders(pid,'')});
  function restoreScreen(key){
+  if(key==='pilot-survey')return void openPilotSurvey(false);
   if(!access)return;
   if(key==='home'){home(false);return;}
   if(key==='provider-admin'){openProviderControl(false);return;}
@@ -192,10 +193,33 @@
   if(providerEntry||!access)return;
   const shortcut=params.get('shortcut');
   if(shortcut==='foundation')return foundation();
+  if(shortcut==='fieldKitchen'&&owner){const clean=new URL(location.href);clean.searchParams.delete('shortcut');history.replaceState(history.state,'',clean);readEntry(clean.search);return openFieldKitchen();}
   if(shortcut==='legacyKitchen')return openSectionDocument('kitchen');
   if(Object.hasOwn(kitchenShortcutDocs,shortcut))return openSectionDocument(shortcut);
   if(['survey','surveyPlan','surveyAR','surveyFurniture'].includes(shortcut))return openSectionDocument('survey');
   if(['bedroom','niche','drilling','coffee'].includes(shortcut))return openSectionDocument(shortcut);
+ }
+ let pilotSurvey=null,pilotSurveyLeave=null;
+ const pilotSurveyURL=new URL('engineers/field-projects.html?embedded=survey',root);
+ function pilotSurveyOpen(){return !!pilotSurvey&&!pilotSurvey.hidden&&activeTile==='tool-survey';}
+ async function leaveToHome(){if(pilotSurveyOpen()&&pilotSurveyLeave&&!await pilotSurveyLeave())return;home();}
+ async function openPilotSurvey(track=true){
+  if(!owner||!access||!await canOpenTool('tool-survey'))return;
+  const signed=access;let permissions;
+  try{permissions=await json('/api/new-projects/access');if(access!==signed)return;if(permissions?.survey!==true)throw Object.assign(Error('Survey unavailable'),{status:403});}
+  catch(e){if(access===signed)error(e,'تعذّر فتح رفع المقاسات الجديدة.');return;}
+  if(track)nav.record('pilot-survey');switchView('tool-survey');const panel=get('section-documents');panel.hidden=false;
+  if(pilotSurvey){pilotSurvey.hidden=false;return;}
+  const f=document.createElement('iframe');pilotSurvey=f;sectionFrames.set('pilot-survey',f);f.title='رفع المقاسات الجديدة';f.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads');f.referrerPolicy='no-referrer';
+  const active=()=>{try{return owner&&access===signed&&pilotSurvey===f&&f.contentWindow.location.href===pilotSurveyURL.href;}catch{return false;}};
+  f.addEventListener('load',()=>{
+   if(!active())return;
+   const allow=(path,method)=>method==='GET'&&(/^\/api\/new-projects\/survey\/document$/.test(path)||/^\/api\/new-projects\/survey\/projects(?:\/[0-9a-f]{32})?\?(?:after=[0-9a-f]{32}&)?format=2$/.test(path))||method==='POST'&&/^\/api\/new-projects\/survey\/projects(?:\/[0-9a-f]{32}\/delete)?\?format=2$/.test(path);
+   f.contentWindow.MihwarEmbeddedFieldSurvey?.(Object.freeze({
+    request:async(path,opt)=>{if(!active()||!allow(path,opt?.method))throw Object.assign(Error('Denied'),{status:403});try{const r=await request(path,opt);if(!active())throw Error('Closed');return r;}catch(e){if(active()&&e.status===401)sessionError(e);throw e;}},
+    registerLeave:fn=>{if(active()&&typeof fn==='function')pilotSurveyLeave=fn;}
+   }));
+  });f.src=pilotSurveyURL.href;panel.append(f);
  }
  let surveyReturn=null,surveyMeasure=null,surveyDesign=null;
  const surveyAR=new URL('ar-measure.html?return=plan&survey=1&editor=1',root),surveyPlanner=new URL('room-plan.html#survey-design',root);
@@ -215,7 +239,7 @@
    const back=doc.createElement('a');back.href=editor.href;back.className='btn';back.textContent='ارجع لرفع المقاس';heading.after(back);
   }
  }
- function clearSectionFrames(){surveyReturn=surveyMeasure=surveyDesign=null;for(const f of sectionFrames.values())f.remove();sectionFrames.clear();get('section-documents').hidden=true;}
+ function clearSectionFrames(){pilotSurvey=pilotSurveyLeave=null;surveyReturn=surveyMeasure=surveyDesign=null;for(const f of sectionFrames.values())f.remove();sectionFrames.clear();get('section-documents').hidden=true;}
  function stepEditorOpen(){return !!get('step-frame-slot').querySelector('iframe');}
  function switchView(tile,keepDeep=false){
    if(tile!=='step-share-private'){if(stepShareClose&&!keepDeep&&valid(stepShareKey())){const u=new URL(location.href);u.hash='';history.replaceState(history.state,'',u);}stepShareClose?.();stepShareClose=null;get('step-share-private').hidden=true;}
@@ -233,8 +257,8 @@
    window.scrollTo(0,0);if(tile)get('section-title').focus({preventScroll:true});
  }
  function home(track=true){if(!access)return;if(track)nav.record('home');switchView(null);msg('');get('section-menu-title').focus({preventScroll:true});}
- get('section-home').onclick=()=>home();
- get('workspace-brand').onclick=(e)=>{if(access){e.preventDefault();home();}};
+ get('section-home').onclick=()=>void leaveToHome();
+ get('workspace-brand').onclick=(e)=>{if(access){e.preventDefault();void leaveToHome();}};
  const foundation=(track=true)=>showDesign('tool-furniture','foundation',undefined,undefined,track);
  for(const b of document.querySelectorAll('[data-mi-engineering]'))b.addEventListener('click',()=>{const x=b.dataset.miEngineering;if(x==='foundation')foundation();else if(x==='survey'||x==='kitchen')openSectionDocument(x);});
  let cabinetKind='',signedInName='';
@@ -248,7 +272,7 @@
    const data=await (await request('/api/new-projects/kitchen/handoff',{method:'POST'})).json();
    if(access!==token||activeTile)return;
    if(!/^[a-f0-9]{64}$/.test(data?.ticket||''))throw Error('Kitchen handoff unavailable');
-   const u=new URL('kitchen/field-projects.html?cloud=1',root);u.hash='kh='+data.ticket;location.assign(u.href);
+   const u=new URL('kitchen/field-projects.html?cloud=1&from=menu',root);u.hash='kh='+data.ticket;location.assign(u.href);
   }catch(e){if(access===token&&!activeTile)error(e,'تعذّر فتح المطابخ الجديدة. حاول تاني.');}
   finally{kitchenLaunching=false;tile.removeAttribute('aria-busy');}
  }
@@ -342,7 +366,7 @@
    if(tile.id==='tool-kitchen'||tile.id==='tool-survey'){
     const entry=tile.id==='tool-kitchen'?'kitchen':'survey';
     if(owner&&entry==='kitchen'){void openFieldKitchen();return;}
-    if(owner){const field=new URL('field-projects.html',location.href);field.searchParams.set('entry',entry);field.searchParams.set('ui','owner-field-entry-r1');location.assign(field.href);}else void openSectionDocument(entry);
+    if(owner){void openPilotSurvey();}else void openSectionDocument(entry);
     return;
    }
    if(Object.hasOwn(knownDesign,tile.id)){showDesign(tile.id,knownDesign[tile.id]);return;}
@@ -478,10 +502,10 @@
    }
    deviceEnabled=(await json('/api/remember/info')).enabled===true;stay.hidden=!deviceEnabled;
    if(deviceEnabled&&!outcome&&!access&&!loginSubmit.disabled&&marked()){
-    resumeBusy=true;get('login').querySelector('button').disabled=true;msg('جاري استعادة الدخول المحفوظ…');
+    resumeBusy=true;loginForm.hidden=true;get('login').querySelector('button').disabled=true;msg('جاري استعادة الدخول المحفوظ…');
     const args=new URLSearchParams(await handshake());location.replace(apiOrigin+'/remember/resume?'+args.toString());
    }
-  }catch{if(resumeBusy){get('login').querySelector('button').disabled=false;msg('تعذّر استعادة الدخول. سجّل دخولك من جديد.');}}
+  }catch{if(resumeBusy){resumeBusy=false;get('login').querySelector('button').disabled=false;msg('تعذّر استعادة الدخول. سجّل دخولك من جديد.');}}
  }
  get('more-projects').onclick=async e=>{const b=e.currentTarget,token=access;b.disabled=true;try{const next=await json('/api/owner/projects'+param(projectPage));if(token!==access)return;addProjects(next.items);projectPage=next.next;b.hidden=!projectPage;}catch(err){if(token===access)error(err,'تعذّر تحميل باقي المشروعات.');}finally{b.disabled=false;}};
  get('more-versions').onclick=async e=>{const b=e.currentTarget,seq=epoch;b.disabled=true;try{await revisions(true);}catch(err){if(seq===epoch)error(err,'تعذّر تحميل باقي الملفات.');}finally{b.disabled=false;}};
@@ -514,9 +538,9 @@
   tabText('جاري تجهيز الجلسة الآمنة…');location.replace(apiOrigin+'/tab/bridge#'+new URLSearchParams({ticket,owner:canonicalOwner()?'1':'0'}));return true;
  }
  async function resumeTab(){
-  const slot=stored(tabKey);if(!canTab()||!valid(slot))return false;tabText('جاري استعادة الجلسة…');loginSubmit.disabled=true;
+  const slot=stored(tabKey);if(!canTab()||!valid(slot))return false;loginForm.hidden=true;tabText('جاري استعادة الجلسة…');loginSubmit.disabled=true;
   try{const p=await tabHandshake(slot);location.replace(apiOrigin+'/tab/resume?'+new URLSearchParams({...p,owner:p.owner?'1':'0'}));return true;}
-  catch{loginSubmit.disabled=false;tabText('تعذّر التحقق من الجلسة. أعد المحاولة أو سجّل الدخول من جديد.',{retry:true});return true;}
+  catch{loginSubmit.disabled=false;loginForm.hidden=false;tabText('تعذّر التحقق من الجلسة. أعد المحاولة أو سجّل الدخول من جديد.',{retry:true});return true;}
  }
  async function finishTab(h){
   const url=new URL(location.href);url.hash='';let f=null;try{f=JSON.parse(stored(tabTransfer)||'null');}catch{}stored(tabTransfer,null);
@@ -535,5 +559,8 @@
   finally{loginSubmit.disabled=false;}
  }
  get('resume-retry').onclick=()=>{void resumeTab();};
- void (async()=>{const h=new URLSearchParams(location.hash.slice(1));if(h.has('mihwar_tab')){await finishTab(h);return;}if(h.has('mihwar_device')){await bootDevice();return;}if(!await resumeTab())await bootDevice();})();
+ void (async()=>{const h=new URLSearchParams(location.hash.slice(1));
+  if(h.has('mihwar_tab')){await finishTab(h);if(!access&&h.get('mihwar_tab')==='missing'&&marked())await bootDevice();if(!access&&!resumeBusy)loginForm.hidden=false;return;}
+  if(h.has('mihwar_device')||!await resumeTab()){await bootDevice();if(!access&&!resumeBusy)loginForm.hidden=false;}
+ })();
 })();

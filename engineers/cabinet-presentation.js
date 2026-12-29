@@ -1,3 +1,91 @@
+/*
+ * Mihwar -> AI layer session bridge.
+ * Loaded by the engineers page before the app's own scripts. When the page is opened
+ * with ?layer=1 (the layer's login popup), it asks the server for a short-lived owner
+ * assertion using the session the page already has, and posts it back to the opener.
+ * The session token itself never leaves this page.
+ */
+(function () {
+  'use strict';
+  if (new URLSearchParams(location.search).get('layer') !== '1') return;
+
+  var LAYER_ORIGIN = 'https://mihwar-ai-layer.onrender.com';
+  var API = 'https://mihwar-engineers-staging.onrender.com';
+  var seen = [];
+  var done = false;
+
+  function post(payload) {
+    try {
+      if (window.opener) { window.opener.postMessage(payload, LAYER_ORIGIN); return true; }
+    } catch (e) {}
+    return false;
+  }
+
+  // No opener (the browser opened the login in a plain tab): hand the assertion back
+  // by navigating to the layer, which reads it from the fragment and clears it.
+  function handBack(payload) {
+    if (post(payload)) return;
+    var url = LAYER_ORIGIN + '/#a=' + encodeURIComponent(JSON.stringify(payload));
+    location.replace(url);
+  }
+
+  function finish(payload) {
+    if (done) return;
+    done = true;
+    try { sessionStorage.setItem('mihwar.handedBack', JSON.stringify({ payload: payload, at: Date.now() })); } catch (e) {}
+    handBack(payload);
+  }
+
+  // After the login reload this page is still ?layer=1: hand back what was already minted.
+  try {
+    var stored = JSON.parse(sessionStorage.getItem('mihwar.handedBack') || 'null');
+    if (stored && Date.now() - stored.at < 60000) {
+      sessionStorage.removeItem('mihwar.handedBack');
+      done = true;
+      handBack(stored.payload);
+    }
+  } catch (e) {}
+
+  function mint(token) {
+    return fetch(API + '/api/layer/session-assertion', {
+      method: 'POST',
+      credentials: 'omit',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+      body: '{}',
+    }).then(function (r) {
+      if (!r.ok) return null;
+      return r.json().then(function (a) {
+        if (!a || !a.sig) return null;
+        finish({ type: 'mihwar-assertion', ok: true, assertion: a });
+        return a;
+      });
+    }).catch(function () { return null; });
+  }
+
+  // Every API call the page makes carries the session; the first one that still works
+  // mints the assertion. The response is held until the mint finishes, because the app
+  // reloads right after login and would otherwise throw the answer away.
+  var of = window.fetch;
+  window.fetch = function () {
+    var args = arguments;
+    var init = args[1] || {};
+    var headers = init.headers || {};
+    var auth = headers.Authorization || headers.authorization;
+    if (typeof headers.get === 'function') auth = auth || headers.get('authorization');
+    var call = of.apply(this, args);
+    if (!auth || done || seen.indexOf(auth) !== -1) return call;
+    seen.push(auth);
+    return call.then(function (r) {
+      return mint(String(auth).replace(/^Bearer\s+/i, '')).then(function () { return r; }, function () { return r; });
+    });
+  };
+
+  // Nothing to capture (already idle session): give it a few seconds, then say so.
+  setTimeout(function () {
+    if (!done) finish({ type: 'mihwar-assertion', ok: false, error: 'no_session_activity' });
+  }, 20000);
+})();
+
 /* Cabinet presentation is a read-only view of the same dimensioned model. */
 (()=>{'use strict';
  const source='https://www.egger.com/en/furniture-interior-design/decors/W1000_9?country=GB';

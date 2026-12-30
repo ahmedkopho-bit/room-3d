@@ -214,7 +214,7 @@
   const active=()=>{try{return owner&&access===signed&&pilotSurvey===f&&f.contentWindow.location.href===pilotSurveyURL.href;}catch{return false;}};
   f.addEventListener('load',()=>{
    if(!active())return;
-   const allow=(path,method)=>method==='GET'&&(/^\/api\/new-projects\/survey\/document$/.test(path)||/^\/api\/new-projects\/survey\/projects(?:\/[0-9a-f]{32})?\?(?:after=[0-9a-f]{32}&)?format=2$/.test(path))||method==='POST'&&/^\/api\/new-projects\/survey\/projects(?:\/[0-9a-f]{32}\/delete)?\?format=2$/.test(path);
+   const allow=(path,method)=>method==='GET'&&(/^\/api\/engineering\/shortcut\/document\?entry=survey$/.test(path)||/^\/api\/survey\/projects(?:\/[0-9a-f]{32})?(?:\?(?:after=[0-9a-f]{32})?)?$/.test(path)||/^\/api\/new-projects\/survey\/document$/.test(path)||/^\/api\/new-projects\/survey\/projects(?:\/[0-9a-f]{32})?\?(?:after=[0-9a-f]{32}&)?format=2$/.test(path))||method==='POST'&&(/^\/api\/survey\/projects(?:\/[0-9a-f]{32}\/delete)?$/.test(path)||/^\/api\/new-projects\/survey\/projects(?:\/[0-9a-f]{32}\/delete)?\?format=2$/.test(path));
    f.contentWindow.MihwarEmbeddedFieldSurvey?.(Object.freeze({
     request:async(path,opt)=>{if(!active()||!allow(path,opt?.method))throw Object.assign(Error('Denied'),{status:403});try{const r=await request(path,opt);if(!active())throw Error('Closed');return r;}catch(e){if(active()&&e.status===401)sessionError(e);throw e;}},
     registerLeave:fn=>{if(active()&&typeof fn==='function')pilotSurveyLeave=fn;}

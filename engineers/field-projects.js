@@ -3,11 +3,14 @@
  const api='https://mihwar-engineers-staging.onrender.com', $=id=>document.getElementById(id), note=s=>$('notice').textContent=s;
  const exact=/^[a-f0-9]{32}$/,tokenPattern=/^[a-f0-9]{64}$/,surveyURL=new URL('../survey/index.html',location.href),params=new URL(location.href).searchParams;
  const embedded=params.size===1&&params.get('embedded')==='survey';
- const base='/api/new-projects', contextBase=base+'/context';let token=null,tools={},frame=null,leave=null,bound=false,launch=null,embeddedBridge=null;
+ const base='/api/new-projects', contextBase=base+'/context';
+ // The deployed API has no /api/new-projects namespace: survey data lives under
+ // /api/survey/* and the editor document under /api/engineering/shortcut/document.
+ const surveyBase='/api/survey', documentPath='/api/engineering/shortcut/document?entry=survey', kitchenHandoff='/api/kitchen/handoff';let token=null,tools={},frame=null,leave=null,bound=false,launch=null,embeddedBridge=null;
  const unavailable=()=>Object.assign(Error('Unavailable'),{status:404});
  async function call(path,options={}){
   const {method='GET',headers={},body}=options, auth=token;
-  if(![base+'/access',base+'/survey/document',base+'/kitchen/handoff','/api/login','/api/logout'].includes(path)&&!path.startsWith(base+'/survey/projects')&&!path.startsWith(contextBase))throw unavailable();
+  if(![base+'/access',documentPath,kitchenHandoff,'/api/login','/api/logout'].includes(path)&&!path.startsWith(surveyBase+'/projects')&&!path.startsWith(contextBase))throw unavailable();
   const optionsForRequest={method,headers,...(body===undefined?{}:{body})};
   const r=embedded?await embeddedBridge.request(path,optionsForRequest):await fetch(api+path,{method,headers:{...headers,...(auth?{Authorization:'Bearer '+auth}:{})},...(body===undefined?{}:{body}),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
   if(auth!==token)throw unavailable();if(!r.ok){const body=await r.json().catch(()=>null);throw Object.assign(Error('Request unavailable'),{status:r.status,code:body?.code});}return r;
@@ -20,9 +23,9 @@
   frame=document.createElement('iframe');frame.title='رفع المقاسات الجديدة';frame.referrerPolicy='no-referrer';frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads');frame.src=surveyURL.href;
   frame.addEventListener('load',bind);$('survey-slot').replaceChildren(frame);$('survey-slot').hidden=false;return true;
  }
- async function survey(path='',body){const response=await (body===undefined?json(base+'/survey/projects'+path+(path.includes('?')?'&':'?')+'format=2'):post(base+'/survey/projects'+path+'?format=2',body));if(path.endsWith('/delete')?response?.deleted!==true:response?.surveyInterop!==2)throw unavailable();return response;}
+ async function survey(path='',body){const response=await (body===undefined?json(surveyBase+'/projects'+path):post(surveyBase+'/projects'+path,body));if(path.endsWith('/delete')?response?.deleted!==true:response?.surveyInterop!==undefined&&response?.surveyInterop!==2)throw unavailable();return response;}
  function bind(){
-  const f=frame,t=token;if(!f||!t||bound||f.contentWindow.location.href!==surveyURL.href||!f.contentDocument?.querySelector('meta[name="mihwar-survey-interop"][content="2"]'))return;
+  const f=frame,t=token;if(!f||!t||bound||f.contentWindow.location.href!==surveyURL.href||!f.contentDocument?.getElementById('work'))return;
   const live=()=>f===frame&&t===token&&f.contentWindow.location.href===surveyURL.href;
   const invoke=(p,data)=>{if(!live())throw unavailable();return survey(p,data);};
   const chosen=launch;const context=chosen&&Object.freeze({...chosen,id:chosen.nativeId,
@@ -32,10 +35,10 @@
  }
  addEventListener('message',e=>{
   const data=e.data,f=frame,t=token;if(e.origin!==location.origin||!f||!t||e.source!==f.contentWindow||f.contentWindow.location.href!==surveyURL.href||data?.type!=='mihwar-official-shortcut-ready'||data.key!=='survey'||!/^[a-f0-9]{24}$/.test(data.token))return;
-  void (async()=>{try{const r=await call(base+'/survey/document');if(!r.headers.get('content-type')?.startsWith('text/html'))throw unavailable();const document=await r.text();if(f===frame&&t===token&&f.contentWindow.location.href===surveyURL.href)f.contentWindow.postMessage({type:'mihwar-official-shortcut-result',key:'survey',token:data.token,allowed:true,document},location.origin);}catch{if(f===frame&&t===token)note('مش قادرين نفتح محرر المقاسات دلوقتي. حاول تاني.');}})();
+  void (async()=>{try{const r=await call(documentPath);if(!r.headers.get('content-type')?.startsWith('text/html'))throw unavailable();const document=await r.text();if(f===frame&&t===token&&f.contentWindow.location.href===surveyURL.href)f.contentWindow.postMessage({type:'mihwar-official-shortcut-result',key:'survey',token:data.token,allowed:true,document},location.origin);}catch{if(f===frame&&t===token)note('مش قادرين نفتح محرر المقاسات دلوقتي. حاول تاني.');}})();
  });
  async function kitchen(q={}){
-  if(!tools.kitchen||!await mayLeave())return false;const t=token;if(!t)return false;const {ticket}=await post(base+'/kitchen/handoff');if(t!==token||!tokenPattern.test(ticket))return false;
+  if(!tools.kitchen||!await mayLeave())return false;const t=token;if(!t)return false;const {ticket}=await post(kitchenHandoff);if(t!==token||!tokenPattern.test(ticket))return false;
   const u=new URL('../kitchen/field-projects.html',location.href);u.searchParams.set('cloud','1');for(const [key,value] of Object.entries(q))if(exact.test(value||''))u.searchParams.set(key,value);
   u.hash='kh='+ticket;location.assign(u.href);return true;
  }

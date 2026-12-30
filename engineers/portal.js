@@ -206,7 +206,7 @@
  async function openPilotSurvey(track=true){
   if(!owner||!access||!await canOpenTool('tool-survey'))return;
   const signed=access;let permissions;
-  try{permissions=await json('/api/new-projects/access');if(access!==signed)return;if(permissions?.survey!==true)throw Object.assign(Error('Survey unavailable'),{status:403});}
+  try{try{permissions=await json('/api/new-projects/access');}catch(_){permissions=await json('/api/access/tools');}if(access!==signed)return;if(!(permissions?.survey===true||permissions?.ownerAdmin===true||permissions?.managedTools?.survey===true))throw Object.assign(Error('Survey unavailable'),{status:403});}
   catch(e){if(access===signed)error(e,'تعذّر فتح رفع المقاسات الجديدة.');return;}
   if(track)nav.record('pilot-survey');switchView('tool-survey');const panel=get('section-documents');panel.hidden=false;
   if(pilotSurvey){pilotSurvey.hidden=false;return;}
@@ -269,7 +269,7 @@
   if(kitchenLaunching||!access||!owner)return;
   kitchenLaunching=true;const token=access,tile=get('tool-kitchen');tile.setAttribute('aria-busy','true');msg('');
   try{
-   const data=await (await request('/api/new-projects/kitchen/handoff',{method:'POST'})).json();
+   const data=await (await request('/api/kitchen/handoff',{method:'POST'})).json();
    if(access!==token||activeTile)return;
    if(!/^[a-f0-9]{64}$/.test(data?.ticket||''))throw Error('Kitchen handoff unavailable');
    const u=new URL('kitchen/field-projects.html?cloud=1&from=menu',root);u.hash='kh='+data.ticket;location.assign(u.href);

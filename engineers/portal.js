@@ -80,6 +80,22 @@
    try{const verified=await json('/api/access/tools/'+tool);return token===access&&verified.enabled===true;}
    catch(e){if(token===access){if(e.status===403){get(tile).hidden=true;msg('صلاحية الأداة دي اتوقفت.');}else if(e.status===401)error(e,'');else msg('ما قدرناش نتأكد من صلاحية الأداة دلوقتي.');}return false;}
  }
+ const LAYER_ORIGIN='https://mihwar-ai-layer.onrender.com';
+ get('tool-ai-layer').addEventListener('click',()=>void openAiLayer());
+ async function openAiLayer(){
+  if(!access)return;
+  const token=access;
+  const w=window.open('about:blank','mihwar-ai-layer');
+  if(!w){msg('المتصفح منع فتح المساعد. اسمح بالنوافذ المنبثقة وجرّب تاني.');return;}
+  try{w.document.write('<p style="font-family:system-ui;padding:24px;direction:rtl">بنجهّز مساعد محور…</p>');w.document.close();}catch(_){}
+  try{
+   const r=await request('/api/layer/session-assertion',{method:'POST',body:'{}',headers:{'Content-Type':'application/json'}});
+   const a=await r.json();
+   if(token!==access)throw Error('Session changed');
+   if(!a||!a.sig)throw Error('No assertion');
+   w.location.replace(LAYER_ORIGIN+'/#a='+encodeURIComponent(JSON.stringify({type:'mihwar-assertion',ok:true,assertion:a})));
+  }catch(e){try{w.location.replace(LAYER_ORIGIN+'/');}catch(_){}}
+ }
  get('tool-musaeer').addEventListener('click',e=>{
    if(!access){e.preventDefault();return;}
    if(owner||!managedRequired)return;

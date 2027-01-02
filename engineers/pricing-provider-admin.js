@@ -25,7 +25,7 @@ window.MihwarPricingAdmin=function mountPricingAdmin({container,request}){
  const retry=button('تحديث حالة الربط',()=>void refreshAssignment());retry.disabled=true;
  assign.append(node('h3','ربط مهندس محور بورشة'),node('p','المهندس يفتح المُسعِّر من حساب محور بعد ما تختار ورشته. الربط ما بيديش صلاحية على ورش تانية.','pa-muted'),field('المهندس',engineerPicker),moreEngineers,field('الورشة',workshopPicker),linkState,retry,assignBtn);
  container.classList.add('pa');container.append(title,assign,create,status,actions,panel);
- let rev=0,busy=false,assignmentEnabled=false,cursor=null,engineers=new Map(),workshops=new Map(),isLoaded=false,selectedAssignment=null,selectionRev=0;
+ let rev=0,busy=false,assignmentEnabled=false,ownerIdentity=null,cursor=null,engineers=new Map(),workshops=new Map(),isLoaded=false,selectedAssignment=null,selectionRev=0;
  const ask=(route,method='GET',body)=>request(prefix+route,{method,body});
  const date=x=>{const d=new Date(x);return x&&Number.isFinite(d.getTime())?d.toLocaleDateString('ar-EG',{timeZone:'Asia/Riyadh'}):'غير محدد';};
  async function perform(work,onSuccess,message){
@@ -41,6 +41,7 @@ window.MihwarPricingAdmin=function mountPricingAdmin({container,request}){
   if(generation!==rev)return;
   if(!Array.isArray(page?.engineers)||page.next&&!safeId(page.next))throw Error('Invalid engineer directory');
   for(const e of page.engineers)if(safeId(e.userId)&&safeId(e.membershipId)&&e.verified===true&&e.managed===true&&e.enabled===true)engineers.set(e.userId,e);
+  if(ownerIdentity)engineers.set(ownerIdentity.userId,{userId:ownerIdentity.userId,membershipId:ownerIdentity.membershipId,name:'أنت (المالك)',email:''});
   const options=select({'':'اختار مهندس',...Object.fromEntries([...engineers].map(([id,e])=>[id,[e.name,e.email].filter(Boolean).join(' · ')]))},engineerPicker.value);
   const chosen=options.value;engineerPicker.replaceChildren(...options.children);engineerPicker.value=chosen||'';
   cursor=page.next||null;moreEngineers.hidden=!cursor;
@@ -107,5 +108,5 @@ window.MihwarPricingAdmin=function mountPricingAdmin({container,request}){
   add.append(field('بريد الموظف',mail),field('كلمة مرور الموظف',password),field('الدور',role),b);add.onsubmit=e=>{e.preventDefault();if(busy)return;const data={email:mail.value.trim(),password:password.value,role:role.value};password.value='';void perform(()=>ask(p+'/users','POST',data),reload,'اتضاف الموظف.');};wrap.append(add);
   return wrap;
  }
- return {load,enableAssignment(on){assignmentEnabled=on===true;assign.hidden=!assignmentEnabled;},clear(){rev++;busy=false;create.reset();assign.reset();engineers.clear();workshops.clear();cursor=null;isLoaded=false;selectedAssignment=null;assignBtn.disabled=true;status.textContent='';panel.replaceChildren();}};
+ return {load,enableAssignment(on,owner){assignmentEnabled=on===true;ownerIdentity=owner&&safeId(owner.userId)&&safeId(owner.membershipId)?owner:null;assign.hidden=!assignmentEnabled;},clear(){rev++;busy=false;create.reset();assign.reset();engineers.clear();workshops.clear();ownerIdentity=null;cursor=null;isLoaded=false;selectedAssignment=null;assignBtn.disabled=true;status.textContent='';panel.replaceChildren();}};
 };

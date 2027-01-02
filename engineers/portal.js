@@ -64,6 +64,7 @@
     const data=await (timeout?(await request('/api/access/tools',{signal:timeout.signal})).json():json('/api/access/tools'));if(token!==access)return;
     if(owner){
      if(data.ownerAdmin!==true){adminState('disabled');if(openRequested)msg('لوحة المزوّد غير متاحة لهذا الحساب.');return;}
+     pricingHandoff=data.pricingHandoff===true;
      providerAdmin.setCapabilities(data);adminState('ready');if(openRequested){msg('');openProviderControl();}
     }
     else if(data.managed===true){
@@ -98,8 +99,8 @@
  }
  get('tool-musaeer').addEventListener('click',e=>{
    if(!access){e.preventDefault();return;}
-   if(owner||!managedRequired)return;
-   e.preventDefault();if(!pricingHandoff||managedTools?.musaeer!==true){msg('المُسعِّر مش متاح للحساب ده.');return;}
+   if(!owner&&!managedRequired)return;
+   e.preventDefault();if(!pricingHandoff||(!owner&&managedTools?.musaeer!==true)){msg('المُسعِّر مش متاح للحساب ده.');return;}
    const token=access;
    window.MihwarPricingLaunch?.({report:msg,request:async(path,opt)=>{if(token!==access)throw Error('Session changed');return (await request(path,{method:opt.method,body:JSON.stringify(opt.body),headers:{'Content-Type':'application/json'}})).json();}});
  });

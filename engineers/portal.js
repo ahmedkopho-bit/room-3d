@@ -99,6 +99,7 @@
  }
  get('tool-musaeer').addEventListener('click',e=>{
    if(!access){e.preventDefault();return;}
+   if(owner&&!pricingHandoff)return;
    if(!owner&&!managedRequired)return;
    e.preventDefault();if(!pricingHandoff||(!owner&&managedTools?.musaeer!==true)){msg('المُسعِّر مش متاح للحساب ده.');return;}
    const token=access;

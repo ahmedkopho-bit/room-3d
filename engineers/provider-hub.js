@@ -25,7 +25,7 @@ window.MihwarProviderHub=function mountProviderHub({container,request}){
  function reset(focus=false){home.hidden=false;area.hidden=true;mihwarWrap.hidden=true;pricingSlot.hidden=true;if(focus)mihwarButton.focus();}
  back.onclick=()=>reset(true);
  return Object.freeze({show(){reset();title.querySelector('h2').setAttribute('tabindex','-1');title.querySelector('h2').focus({preventScroll:true});},
-   setCapabilities(c){mihwar.enableEnrollment(c.engineerEnrollment);legacySlot.hidden=c.legacyAdmin!==true||!legacy;pricingButton.disabled=c.pricingAdmin!==true||!pricing;pricing?.enableAssignment(c.pricingAssignment);},
+   setCapabilities(c){mihwar.enableEnrollment(c.engineerEnrollment);legacySlot.hidden=c.legacyAdmin!==true||!legacy;pricingButton.disabled=c.pricingAdmin!==true||!pricing;pricing?.enableAssignment(c.pricingAssignment,c.ownerIdentity);},
    clear(){mihwar.clear();legacy?.clear();legacySlot.hidden=true;pricing?.clear();pricingButton.disabled=true;reset();}
  });
 };
